@@ -372,5 +372,31 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running twomatch");
+        .unwrap_or_else(|e| show_fatal_error(&format!("twomatch failed to start:\n\n{e}")));
+}
+
+fn show_fatal_error(message: &str) {
+    eprintln!("{message}");
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::OsStr;
+        use std::os::windows::ffi::OsStrExt;
+        use std::ptr;
+
+        extern "system" {
+            fn MessageBoxW(
+                hwnd: *mut std::ffi::c_void,
+                text: *const u16,
+                caption: *const u16,
+                utype: u32,
+            ) -> i32;
+        }
+
+        let title: Vec<u16> = OsStr::new("twomatch").encode_wide().chain(Some(0)).collect();
+        let body: Vec<u16> = OsStr::new(message).encode_wide().chain(Some(0)).collect();
+        unsafe {
+            MessageBoxW(ptr::null_mut(), body.as_ptr(), title.as_ptr(), 0x10);
+        }
+    }
 }
