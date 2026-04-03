@@ -8,6 +8,8 @@ pub struct AppConfig {
     pub target_lang: String,
     #[serde(default = "default_hotkey")]
     pub hotkey: String,
+    #[serde(default)]
+    pub hotkey_linux_selection: Option<String>,
     #[serde(default = "default_auto_dismiss")]
     pub auto_dismiss_seconds: u64,
 }
@@ -36,6 +38,9 @@ pub fn load_config() -> Result<AppConfig, String> {
         let default = r#"api_key = ""
 target_lang = "EN"
 hotkey = "Super+U"
+# Linux only: hotkey to translate the primary selection (middle-click clipboard)
+# Requires xclip installed. Uncomment to enable.
+# hotkey_linux_selection = "Super+Y"
 auto_dismiss_seconds = 5
 "#;
         fs::write(&path, default).map_err(|e| format!("Failed to write default config: {e}"))?;

@@ -14,6 +14,12 @@ use tauri::{
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
+#[derive(Clone, Copy, PartialEq)]
+enum ClipboardSource {
+    Standard,
+    Primary,
+}
+
 fn show_tooltip(app: &AppHandle, translation: &str, auto_dismiss: u64) {
     // Get cursor position
     let position = match app.cursor_position() {
@@ -80,9 +86,26 @@ fn emit_to_tooltip(app: &AppHandle, payload: &serde_json::Value) {
     }
 }
 
-fn handle_translate(app: AppHandle) {
+fn read_primary_selection() -> Result<String, String> {
+    let output = std::process::Command::new("xclip")
+        .args(["-selection", "primary", "-o"])
+        .output()
+        .map_err(|e| format!("Failed to run xclip (is it installed?): {e}"))?;
+    if !output.status.success() {
+        return Err("xclip returned no content from linux selection".to_string());
+    }
+    String::from_utf8(output.stdout)
+        .map_err(|e| format!("Primary selection is not valid UTF-8: {e}"))
+}
+
+fn handle_translate(app: AppHandle, source: ClipboardSource) {
     // Show loading state immediately at cursor position
     show_tooltip(&app, "__loading__", 0);
+
+    let source_label = match source {
+        ClipboardSource::Standard => "clipboard",
+        ClipboardSource::Primary => "linux selection",
+    };
 
     let app_clone = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -94,32 +117,50 @@ fn handle_translate(app: AppHandle) {
             }
         };
 
-        // Read clipboard
-        let text = match app_clone.clipboard().read_text() {
-            Ok(t) => t,
-            Err(e) => {
-                println!("[clip-translate] Failed to read clipboard (non-text content?): {e}");
-                emit_to_tooltip(&app_clone, &serde_json::json!({
-                    "text": "Clipboard does not contain text",
-                    "auto_dismiss_seconds": config.auto_dismiss_seconds,
-                    "error": true,
-                }));
-                return;
+        // Read text from the appropriate source
+        let text = match source {
+            ClipboardSource::Standard => {
+                match app_clone.clipboard().read_text() {
+                    Ok(t) => t,
+                    Err(e) => {
+                        println!("[clip-translate] Failed to read {source_label} (non-text content?): {e}");
+                        emit_to_tooltip(&app_clone, &serde_json::json!({
+                            "text": "Clipboard does not contain text",
+                            "auto_dismiss_seconds": config.auto_dismiss_seconds,
+                            "error": true,
+                        }));
+                        return;
+                    }
+                }
+            }
+            ClipboardSource::Primary => {
+                match read_primary_selection() {
+                    Ok(t) => t,
+                    Err(e) => {
+                        println!("[clip-translate] Failed to read {source_label}: {e}");
+                        emit_to_tooltip(&app_clone, &serde_json::json!({
+                            "text": format!("Failed to read selection: {e}"),
+                            "auto_dismiss_seconds": config.auto_dismiss_seconds,
+                            "error": true,
+                        }));
+                        return;
+                    }
+                }
             }
         };
 
         let text = text.trim().to_string();
         if text.is_empty() {
-            println!("[clip-translate] Clipboard is empty");
+            println!("[clip-translate] {source_label} is empty");
             emit_to_tooltip(&app_clone, &serde_json::json!({
-                "text": "Clipboard is empty",
+                "text": format!("No text in {source_label}"),
                 "auto_dismiss_seconds": config.auto_dismiss_seconds,
                 "error": true,
             }));
             return;
         }
 
-        println!("[clip-translate] Clipboard text: {:?}", &text[..text.len().min(80)]);
+        println!("[clip-translate] {source_label} text: {:?}", &text[..text.len().min(80)]);
         println!("[clip-translate] Translating to {}...", config.target_lang);
 
         // Translate
@@ -153,6 +194,7 @@ fn main() {
     };
 
     let hotkey_str = config.hotkey.clone();
+    let hotkey_linux_selection_str = config.hotkey_linux_selection.clone();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -161,16 +203,23 @@ fn main() {
                 .with_handler(|app, shortcut, event| {
                     println!("[clip-translate] Shortcut event: {:?} state={:?}", shortcut, event.state());
                     if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
-                        let expected: Shortcut = app
-                            .try_state::<AppConfig>()
-                            .map(|c| c.hotkey.parse().unwrap())
-                            .unwrap();
-                        if shortcut == &expected {
-                            println!("[clip-translate] Hotkey matched, starting translation...");
-                            handle_translate(app.clone());
-                        } else {
-                            println!("[clip-translate] Shortcut mismatch: got {:?}, expected {:?}", shortcut, expected);
+                        let config = app.try_state::<AppConfig>().unwrap();
+                        let clipboard_shortcut: Shortcut = config.hotkey.parse().unwrap();
+                        if shortcut == &clipboard_shortcut {
+                            println!("[clip-translate] Clipboard hotkey matched");
+                            handle_translate(app.clone(), ClipboardSource::Standard);
+                            return;
                         }
+                        if let Some(ref linux_sel_str) = config.hotkey_linux_selection {
+                            if let Ok(linux_sel_shortcut) = linux_sel_str.parse::<Shortcut>() {
+                                if shortcut == &linux_sel_shortcut {
+                                    println!("[clip-translate] Linux selection hotkey matched");
+                                    handle_translate(app.clone(), ClipboardSource::Primary);
+                                    return;
+                                }
+                            }
+                        }
+                        println!("[clip-translate] Unknown shortcut: {:?}", shortcut);
                     }
                 })
                 .build(),
@@ -179,12 +228,21 @@ fn main() {
             // Store config in app state
             app.manage(config.clone());
 
-            // Register global shortcut
+            // Register clipboard hotkey
             let shortcut: Shortcut = hotkey_str
                 .parse()
                 .map_err(|e| format!("Invalid hotkey '{}': {e}", hotkey_str))?;
             app.global_shortcut().register(shortcut)?;
-            println!("[clip-translate] Registered global shortcut: {hotkey_str}");
+            println!("[clip-translate] Registered clipboard hotkey: {hotkey_str}");
+
+            // Register linux selection hotkey (Linux only, optional)
+            if let Some(ref linux_sel_str) = hotkey_linux_selection_str {
+                let linux_sel_shortcut: Shortcut = linux_sel_str
+                    .parse()
+                    .map_err(|e| format!("Invalid hotkey_linux_selection '{}': {e}", linux_sel_str))?;
+                app.global_shortcut().register(linux_sel_shortcut)?;
+                println!("[clip-translate] Registered linux selection hotkey: {linux_sel_str}");
+            }
 
             // System tray
             let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
