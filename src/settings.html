@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="settings.css" />
+  <title>Settings</title>
+</head>
+<body>
+  <div id="settings">
+    <form id="settings-form">
+      <div class="field">
+        <label for="api_key">DeepL API Key</label>
+        <div class="input-row">
+          <input type="password" id="api_key" autocomplete="off" />
+          <button type="button" id="toggle-key" title="Show/hide key">Show</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="target_lang">Target Language</label>
+        <input type="text" id="target_lang" placeholder="e.g. EN, PL, DE" />
+      </div>
+
+      <div class="field">
+        <label for="hotkey">Hotkey (clipboard)</label>
+        <input type="text" id="hotkey" placeholder="e.g. Super+U" />
+      </div>
+
+      <div class="field">
+        <label for="hotkey_linux_selection">Hotkey (Linux selection)</label>
+        <input type="text" id="hotkey_linux_selection" placeholder="e.g. Super+Y (optional)" />
+        <span class="hint">Linux only. Leave empty to disable.</span>
+      </div>
+
+      <div class="field">
+        <label for="auto_dismiss_seconds">Auto-dismiss (seconds)</label>
+        <input type="number" id="auto_dismiss_seconds" min="0" />
+        <span class="hint">0 = no auto-dismiss</span>
+      </div>
+
+      <div class="actions">
+        <button type="submit" id="save-btn">Save</button>
+        <span id="status-msg"></span>
+      </div>
+    </form>
+  </div>
+  <script src="settings.js"></script>
+</body>
+</html>

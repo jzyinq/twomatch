@@ -5,6 +5,7 @@ mod config;
 mod deepl;
 
 use config::AppConfig;
+use std::sync::Mutex;
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder},
     tray::TrayIconBuilder,
@@ -109,8 +110,8 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
 
     let app_clone = app.clone();
     tauri::async_runtime::spawn(async move {
-        let config: AppConfig = match app_clone.try_state::<AppConfig>() {
-            Some(c) => c.inner().clone(),
+        let config: AppConfig = match app_clone.try_state::<Mutex<AppConfig>>() {
+            Some(c) => c.lock().unwrap().clone(),
             None => {
                 eprintln!("Config not available");
                 return;
@@ -184,6 +185,66 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
     });
 }
 
+#[tauri::command]
+fn get_config(state: tauri::State<'_, Mutex<AppConfig>>) -> Result<AppConfig, String> {
+    Ok(state.lock().unwrap().clone())
+}
+
+#[tauri::command]
+fn save_config_cmd(
+    app: AppHandle,
+    state: tauri::State<'_, Mutex<AppConfig>>,
+    new_config: AppConfig,
+) -> Result<(), String> {
+    // Validate hotkey strings parse correctly before changing anything
+    let new_shortcut: Shortcut = new_config
+        .hotkey
+        .parse()
+        .map_err(|e| format!("Invalid hotkey '{}': {e}", new_config.hotkey))?;
+    let new_linux_shortcut = match &new_config.hotkey_linux_selection {
+        Some(s) if !s.is_empty() => Some(
+            s.parse::<Shortcut>()
+                .map_err(|e| format!("Invalid linux selection hotkey '{}': {e}", s))?,
+        ),
+        _ => None,
+    };
+
+    // Clone old config for rollback
+    let old_config = state.lock().unwrap().clone();
+
+    // Unregister all old shortcuts
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+
+    // Register new shortcuts
+    if let Err(e) = gs.register(new_shortcut) {
+        // Rollback: re-register old shortcuts
+        let _ = gs.register(old_config.hotkey.parse::<Shortcut>().unwrap());
+        if let Some(ref s) = old_config.hotkey_linux_selection {
+            let _ = gs.register(s.parse::<Shortcut>().unwrap());
+        }
+        return Err(format!("Failed to register hotkey: {e}"));
+    }
+    if let Some(linux_shortcut) = new_linux_shortcut {
+        if let Err(e) = gs.register(linux_shortcut) {
+            // Rollback: unregister the new main shortcut, re-register old ones
+            let _ = gs.unregister_all();
+            let _ = gs.register(old_config.hotkey.parse::<Shortcut>().unwrap());
+            if let Some(ref s) = old_config.hotkey_linux_selection {
+                let _ = gs.register(s.parse::<Shortcut>().unwrap());
+            }
+            return Err(format!("Failed to register linux selection hotkey: {e}"));
+        }
+    }
+
+    // Update state and persist
+    *state.lock().unwrap() = new_config.clone();
+    config::save_config(&new_config)?;
+
+    println!("[clip-translate] Config saved and shortcuts re-registered");
+    Ok(())
+}
+
 fn main() {
     let config = match config::load_config() {
         Ok(c) => c,
@@ -197,13 +258,15 @@ fn main() {
     let hotkey_linux_selection_str = config.hotkey_linux_selection.clone();
 
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![get_config, save_config_cmd])
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
                     println!("[clip-translate] Shortcut event: {:?} state={:?}", shortcut, event.state());
                     if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
-                        let config = app.try_state::<AppConfig>().unwrap();
+                        let config_state = app.try_state::<Mutex<AppConfig>>().unwrap();
+                        let config = config_state.lock().unwrap();
                         let clipboard_shortcut: Shortcut = config.hotkey.parse().unwrap();
                         if shortcut == &clipboard_shortcut {
                             println!("[clip-translate] Clipboard hotkey matched");
@@ -225,8 +288,8 @@ fn main() {
                 .build(),
         )
         .setup(move |app| {
-            // Store config in app state
-            app.manage(config.clone());
+            // Store config in app state (Mutex for runtime mutability)
+            app.manage(Mutex::new(config.clone()));
 
             // Register clipboard hotkey
             let shortcut: Shortcut = hotkey_str
@@ -245,17 +308,34 @@ fn main() {
             }
 
             // System tray
+            let settings = MenuItemBuilder::with_id("settings", "Settings").build(app)?;
             let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
-            let menu = MenuBuilder::new(app).items(&[&quit]).build()?;
+            let menu = MenuBuilder::new(app).items(&[&settings, &quit]).build()?;
 
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)
                 .tooltip("Clip Translate")
-                .on_menu_event(|app, event| {
-                    if event.id().as_ref() == "quit" {
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "settings" => {
+                        if let Some(w) = app.get_webview_window("settings") {
+                            let _ = w.set_focus();
+                            return;
+                        }
+                        let _ = WebviewWindowBuilder::new(
+                            app,
+                            "settings",
+                            tauri::WebviewUrl::App("settings.html".into()),
+                        )
+                        .title("Clip Translate Settings")
+                        .inner_size(480.0, 520.0)
+                        .resizable(true)
+                        .build();
+                    }
+                    "quit" => {
                         app.exit(0);
                     }
+                    _ => {}
                 })
                 .build(app)?;
 

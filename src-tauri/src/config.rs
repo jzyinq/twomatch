@@ -1,8 +1,8 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, Serialize, Clone)]
 pub struct AppConfig {
     pub api_key: String,
     pub target_lang: String,
@@ -60,4 +60,14 @@ auto_dismiss_seconds = 5
         ));
     }
     Ok(config)
+}
+
+pub fn save_config(config: &AppConfig) -> Result<(), String> {
+    let path = config_path();
+    let dir = path.parent().unwrap();
+    fs::create_dir_all(dir).map_err(|e| format!("Failed to create config dir: {e}"))?;
+    let content =
+        toml::to_string_pretty(config).map_err(|e| format!("Failed to serialize config: {e}"))?;
+    fs::write(&path, content).map_err(|e| format!("Failed to write config: {e}"))?;
+    Ok(())
 }
