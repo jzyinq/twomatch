@@ -20,8 +20,8 @@ Global hotkey pressed
 ```
 
 ### Two Input Sources
-- **Standard clipboard** (`hotkey`, default `Super+U`): reads via `tauri-plugin-clipboard-manager` — cross-platform
-- **Linux selection** (`hotkey_linux_selection`, e.g. `Super+Y`): reads the middle-click selection via `xclip -selection primary -o` — Linux only, optional
+- **Standard clipboard** (`hotkey`, default `Alt+Shift+Y`): reads via `tauri-plugin-clipboard-manager` — cross-platform
+- **Linux selection** (`hotkey_linux_selection`, e.g. `Super+T`): reads the middle-click selection via `xclip -selection primary -o` — Linux only, optional
 
 ### Project Structure
 ```
@@ -112,10 +112,10 @@ User config at `~/.config/twomatch/config.toml`:
 ```toml
 api_key = "your-deepl-api-key"
 target_lang = "PL"
-hotkey = "Super+U"
+hotkey = "Alt+Shift+Y"
 # Linux only: translate text selected with mouse (middle-click clipboard)
 # Requires xclip installed. Uncomment to enable.
-# hotkey_linux_selection = "Super+Y"
+# hotkey_linux_selection = "Super+T"
 auto_dismiss_seconds = 5
 ```
 

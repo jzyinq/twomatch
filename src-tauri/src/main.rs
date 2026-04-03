@@ -263,7 +263,7 @@ fn main() {
             AppConfig {
                 api_key: String::new(),
                 target_lang: "EN".to_string(),
-                hotkey: "Super+U".to_string(),
+                hotkey: "Alt+Shift+Y".to_string(),
                 hotkey_linux_selection: None,
                 auto_dismiss_seconds: 5,
             }

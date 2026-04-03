@@ -70,10 +70,10 @@ Edit it with your API key and preferences:
 ```toml
 api_key = "your-deepl-api-key-here"
 target_lang = "EN"
-hotkey = "Super+U"
+hotkey = "Alt+Shift+Y"
 # Linux only: translate the primary selection (text selected with mouse)
 # Requires xclip. Uncomment to enable.
-# hotkey_linux_selection = "Super+Y"
+# hotkey_linux_selection = "Super+T"
 auto_dismiss_seconds = 5
 ```
 

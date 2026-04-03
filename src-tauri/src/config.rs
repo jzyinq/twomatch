@@ -15,7 +15,7 @@ pub struct AppConfig {
 }
 
 fn default_hotkey() -> String {
-    "Super+U".to_string()
+    "Alt+Shift+Y".to_string()
 }
 
 fn default_auto_dismiss() -> u64 {
@@ -37,10 +37,10 @@ pub fn load_config() -> Result<AppConfig, String> {
         fs::create_dir_all(dir).map_err(|e| format!("Failed to create config dir: {e}"))?;
         let default = r#"api_key = ""
 target_lang = "EN"
-hotkey = "Super+U"
+hotkey = "Alt+Shift+Y"
 # Linux only: hotkey to translate the primary selection (middle-click clipboard)
 # Requires xclip installed. Uncomment to enable.
-# hotkey_linux_selection = "Super+Y"
+# hotkey_linux_selection = "Super+T"
 auto_dismiss_seconds = 5
 "#;
         fs::write(&path, default).map_err(|e| format!("Failed to write default config: {e}"))?;
