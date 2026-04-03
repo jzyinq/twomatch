@@ -25,7 +25,7 @@ fn default_auto_dismiss() -> u64 {
 pub fn config_path() -> PathBuf {
     let config_dir = dirs::config_dir()
         .expect("Could not determine config directory")
-        .join("clip-translate");
+        .join("twomatch");
     config_dir.join("config.toml")
 }
 
@@ -53,12 +53,6 @@ auto_dismiss_seconds = 5
         .map_err(|e| format!("Failed to read config at {}: {e}", path.display()))?;
     let config: AppConfig =
         toml::from_str(&content).map_err(|e| format!("Failed to parse config: {e}"))?;
-    if config.api_key.is_empty() {
-        return Err(format!(
-            "API key not set in {}. Please add your DeepL API key.",
-            path.display()
-        ));
-    }
     Ok(config)
 }
 

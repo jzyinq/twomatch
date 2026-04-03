@@ -21,7 +21,7 @@ enum ClipboardSource {
     Primary,
 }
 
-fn show_tooltip(app: &AppHandle, translation: &str, auto_dismiss: u64) {
+fn show_tooltip(app: &AppHandle, translation: &str) {
     // Get cursor position
     let position = match app.cursor_position() {
         Ok(pos) => pos,
@@ -38,7 +38,7 @@ fn show_tooltip(app: &AppHandle, translation: &str, auto_dismiss: u64) {
 
     // Reuse existing tooltip window if still open
     if let Some(w) = app.get_webview_window("tooltip") {
-        println!("[clip-translate] Reusing existing tooltip window");
+        println!("[twomatch] Reusing existing tooltip window");
         let _ = w.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
             x: (position.x + 10.0) as i32,
             y: (position.y + 10.0) as i32,
@@ -72,7 +72,7 @@ fn show_tooltip(app: &AppHandle, translation: &str, auto_dismiss: u64) {
             // Listen for the frontend signaling it's ready (use once to avoid repeated fires)
             let payload_clone = payload.clone();
             w.once("tooltip-ready", move |_| {
-                println!("[clip-translate] Tooltip ready, sending translation");
+                println!("[twomatch] Tooltip ready, sending translation");
                 let _ = handle.emit("show-translation", &payload_clone);
                 let _ = handle.show();
             });
@@ -101,7 +101,7 @@ fn read_primary_selection() -> Result<String, String> {
 
 fn handle_translate(app: AppHandle, source: ClipboardSource) {
     // Show loading state immediately at cursor position
-    show_tooltip(&app, "__loading__", 0);
+    show_tooltip(&app, "__loading__");
 
     let source_label = match source {
         ClipboardSource::Standard => "clipboard",
@@ -118,13 +118,22 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
             }
         };
 
+        if config.api_key.is_empty() {
+            emit_to_tooltip(&app_clone, &serde_json::json!({
+                "text": "API key not set — open Settings from the tray icon",
+                "auto_dismiss_seconds": config.auto_dismiss_seconds,
+                "error": true,
+            }));
+            return;
+        }
+
         // Read text from the appropriate source
         let text = match source {
             ClipboardSource::Standard => {
                 match app_clone.clipboard().read_text() {
                     Ok(t) => t,
                     Err(e) => {
-                        println!("[clip-translate] Failed to read {source_label} (non-text content?): {e}");
+                        println!("[twomatch] Failed to read {source_label} (non-text content?): {e}");
                         emit_to_tooltip(&app_clone, &serde_json::json!({
                             "text": "Clipboard does not contain text",
                             "auto_dismiss_seconds": config.auto_dismiss_seconds,
@@ -138,7 +147,7 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
                 match read_primary_selection() {
                     Ok(t) => t,
                     Err(e) => {
-                        println!("[clip-translate] Failed to read {source_label}: {e}");
+                        println!("[twomatch] Failed to read {source_label}: {e}");
                         emit_to_tooltip(&app_clone, &serde_json::json!({
                             "text": format!("Failed to read selection: {e}"),
                             "auto_dismiss_seconds": config.auto_dismiss_seconds,
@@ -152,7 +161,7 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
 
         let text = text.trim().to_string();
         if text.is_empty() {
-            println!("[clip-translate] {source_label} is empty");
+            println!("[twomatch] {source_label} is empty");
             emit_to_tooltip(&app_clone, &serde_json::json!({
                 "text": format!("No text in {source_label}"),
                 "auto_dismiss_seconds": config.auto_dismiss_seconds,
@@ -161,20 +170,20 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
             return;
         }
 
-        println!("[clip-translate] {source_label} text: {:?}", &text[..text.len().min(80)]);
-        println!("[clip-translate] Translating to {}...", config.target_lang);
+        println!("[twomatch] {source_label} text: {:?}", &text[..text.len().min(80)]);
+        println!("[twomatch] Translating to {}...", config.target_lang);
 
         // Translate
         match deepl::translate(&config.api_key, &text, &config.target_lang).await {
             Ok(translation) => {
-                println!("[clip-translate] Translation received: {:?}", &translation[..translation.len().min(80)]);
+                println!("[twomatch] Translation received: {:?}", &translation[..translation.len().min(80)]);
                 emit_to_tooltip(&app_clone, &serde_json::json!({
                     "text": translation,
                     "auto_dismiss_seconds": config.auto_dismiss_seconds,
                 }));
             }
             Err(e) => {
-                println!("[clip-translate] Translation failed: {e}");
+                println!("[twomatch] Translation failed: {e}");
                 emit_to_tooltip(&app_clone, &serde_json::json!({
                     "text": format!("Error: {e}"),
                     "auto_dismiss_seconds": config.auto_dismiss_seconds,
@@ -241,7 +250,7 @@ fn save_config_cmd(
     *state.lock().unwrap() = new_config.clone();
     config::save_config(&new_config)?;
 
-    println!("[clip-translate] Config saved and shortcuts re-registered");
+    println!("[twomatch] Config saved and shortcuts re-registered");
     Ok(())
 }
 
@@ -250,9 +259,17 @@ fn main() {
         Ok(c) => c,
         Err(e) => {
             eprintln!("{e}");
-            std::process::exit(1);
+            // Return a default config so the app can still boot and show settings
+            AppConfig {
+                api_key: String::new(),
+                target_lang: "EN".to_string(),
+                hotkey: "Super+U".to_string(),
+                hotkey_linux_selection: None,
+                auto_dismiss_seconds: 5,
+            }
         }
     };
+    let needs_api_key = config.api_key.is_empty();
 
     let hotkey_str = config.hotkey.clone();
     let hotkey_linux_selection_str = config.hotkey_linux_selection.clone();
@@ -263,26 +280,26 @@ fn main() {
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
-                    println!("[clip-translate] Shortcut event: {:?} state={:?}", shortcut, event.state());
+                    println!("[twomatch] Shortcut event: {:?} state={:?}", shortcut, event.state());
                     if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
                         let config_state = app.try_state::<Mutex<AppConfig>>().unwrap();
                         let config = config_state.lock().unwrap();
                         let clipboard_shortcut: Shortcut = config.hotkey.parse().unwrap();
                         if shortcut == &clipboard_shortcut {
-                            println!("[clip-translate] Clipboard hotkey matched");
+                            println!("[twomatch] Clipboard hotkey matched");
                             handle_translate(app.clone(), ClipboardSource::Standard);
                             return;
                         }
                         if let Some(ref linux_sel_str) = config.hotkey_linux_selection {
                             if let Ok(linux_sel_shortcut) = linux_sel_str.parse::<Shortcut>() {
                                 if shortcut == &linux_sel_shortcut {
-                                    println!("[clip-translate] Linux selection hotkey matched");
+                                    println!("[twomatch] Linux selection hotkey matched");
                                     handle_translate(app.clone(), ClipboardSource::Primary);
                                     return;
                                 }
                             }
                         }
-                        println!("[clip-translate] Unknown shortcut: {:?}", shortcut);
+                        println!("[twomatch] Unknown shortcut: {:?}", shortcut);
                     }
                 })
                 .build(),
@@ -296,7 +313,7 @@ fn main() {
                 .parse()
                 .map_err(|e| format!("Invalid hotkey '{}': {e}", hotkey_str))?;
             app.global_shortcut().register(shortcut)?;
-            println!("[clip-translate] Registered clipboard hotkey: {hotkey_str}");
+            println!("[twomatch] Registered clipboard hotkey: {hotkey_str}");
 
             // Register linux selection hotkey (Linux only, optional)
             if let Some(ref linux_sel_str) = hotkey_linux_selection_str {
@@ -304,7 +321,7 @@ fn main() {
                     .parse()
                     .map_err(|e| format!("Invalid hotkey_linux_selection '{}': {e}", linux_sel_str))?;
                 app.global_shortcut().register(linux_sel_shortcut)?;
-                println!("[clip-translate] Registered linux selection hotkey: {linux_sel_str}");
+                println!("[twomatch] Registered linux selection hotkey: {linux_sel_str}");
             }
 
             // System tray
@@ -315,7 +332,7 @@ fn main() {
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)
-                .tooltip("Clip Translate")
+                .tooltip("twomatch")
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "settings" => {
                         if let Some(w) = app.get_webview_window("settings") {
@@ -327,7 +344,7 @@ fn main() {
                             "settings",
                             tauri::WebviewUrl::App("settings.html".into()),
                         )
-                        .title("Clip Translate Settings")
+                        .title("twomatch Settings")
                         .inner_size(480.0, 520.0)
                         .resizable(true)
                         .build();
@@ -339,8 +356,21 @@ fn main() {
                 })
                 .build(app)?;
 
+            // If API key is missing, open settings window so user can enter it
+            if needs_api_key {
+                let _ = WebviewWindowBuilder::new(
+                    app.handle(),
+                    "settings",
+                    tauri::WebviewUrl::App("settings.html".into()),
+                )
+                .title("twomatch Settings")
+                .inner_size(480.0, 520.0)
+                .resizable(true)
+                .build();
+            }
+
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running clip-translate");
+        .expect("error while running twomatch");
 }

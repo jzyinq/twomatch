@@ -1,0 +1,94 @@
+# twomatch
+
+A lightweight system tray app that translates your clipboard text with a single hotkey. Select text, press the shortcut, and get an instant translation in a floating tooltip near your cursor.
+
+*The name "twomatch" is a phonetic play on the Polish word "tłumacz" — meaning "translator".*
+
+## Features
+
+- **Global hotkey translation** — translate clipboard contents from anywhere, no window switching needed
+- **Floating tooltip** — shows the result right next to your cursor, auto-dismisses after a timeout
+- **Loading state** — tooltip appears instantly with an animated indicator while the translation is in progress
+- **Linux selection support** — optionally translate mouse-selected text (primary selection) via a second hotkey, no need to copy first
+- **System tray** — runs quietly in the background, out of your way
+- **Configurable** — target language, hotkeys, and dismiss timeout are all customizable via a simple TOML file
+- **No browser or Electron** — native app, minimal resource usage
+
+## Installation
+
+### Download
+
+Grab the latest release for your platform from [GitHub Releases](../../releases):
+
+| Platform | Format |
+|----------|--------|
+| Linux | `.deb`, `.rpm`, `.AppImage` |
+| macOS | `.dmg` |
+| Windows | `.msi`, `.exe` |
+
+You'll also need a [DeepL API key](https://www.deepl.com/pro-api) (free tier works).
+
+### Build from source
+
+<details>
+<summary>Prerequisites</summary>
+
+- [Rust](https://rustup.rs/) (stable toolchain)
+- [Node.js](https://nodejs.org/) (LTS)
+- Linux only: `sudo apt install libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`
+- Linux selection hotkey: `sudo apt install xclip`
+
+</details>
+
+```bash
+git clone https://github.com/your-user/twomatch.git
+cd twomatch
+make build-linux    # .deb, .rpm, .AppImage
+make build-macos    # .app, .dmg
+make build-windows  # .msi, .exe (NSIS)
+make build          # all bundles for current platform
+```
+
+### Run in dev mode
+
+```bash
+make dev
+```
+
+## Configuration
+
+On first launch, a default config file is created at:
+
+| Platform | Path |
+|----------|------|
+| Linux | `~/.config/twomatch/config.toml` |
+| macOS | `~/Library/Application Support/twomatch/config.toml` |
+| Windows | `C:\Users\<You>\AppData\Roaming\twomatch\config.toml` |
+
+Edit it with your API key and preferences:
+
+```toml
+api_key = "your-deepl-api-key-here"
+target_lang = "EN"
+hotkey = "Super+U"
+# Linux only: translate the primary selection (text selected with mouse)
+# Requires xclip. Uncomment to enable.
+# hotkey_linux_selection = "Super+Y"
+auto_dismiss_seconds = 5
+```
+
+The app will exit with a message on first run — set your `api_key`, then restart.
+
+## Built with
+
+| | |
+|---|---|
+| [Tauri v2](https://tauri.app/) | Native app framework — lightweight alternative to Electron |
+| [Rust](https://www.rust-lang.org/) | Backend: hotkeys, clipboard, tray, window management |
+| [reqwest](https://docs.rs/reqwest/) + rustls | HTTP client for the DeepL API (no system OpenSSL needed) |
+| [DeepL API](https://www.deepl.com/docs-api) | Translation engine |
+| Vanilla HTML/CSS/JS | Tooltip frontend — no build step, no framework |
+
+## License
+
+MIT

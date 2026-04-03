@@ -17,7 +17,7 @@ function setLoading() {
 }
 
 function showTranslation({ text, auto_dismiss_seconds, error }) {
-  console.log("[clip-translate] Showing translation:", text);
+  console.log("[twomatch] Showing translation:", text);
   const el = document.getElementById("translation-text");
   el.textContent = text;
   document.getElementById("copy-btn").disabled = !!error;
