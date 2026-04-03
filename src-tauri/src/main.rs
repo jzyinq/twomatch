@@ -24,9 +24,9 @@ fn show_tooltip(app: &AppHandle, translation: &str, auto_dismiss: u64) {
         }
     };
 
+    let is_loading = translation == "__loading__";
     let payload = serde_json::json!({
-        "text": translation,
-        "auto_dismiss_seconds": auto_dismiss,
+        "loading": is_loading,
     });
 
     // Reuse existing tooltip window if still open
@@ -74,7 +74,16 @@ fn show_tooltip(app: &AppHandle, translation: &str, auto_dismiss: u64) {
     }
 }
 
+fn emit_to_tooltip(app: &AppHandle, payload: &serde_json::Value) {
+    if let Some(w) = app.get_webview_window("tooltip") {
+        let _ = w.emit("show-translation", payload);
+    }
+}
+
 fn handle_translate(app: AppHandle) {
+    // Show loading state immediately at cursor position
+    show_tooltip(&app, "__loading__", 0);
+
     let app_clone = app.clone();
     tauri::async_runtime::spawn(async move {
         let config: AppConfig = match app_clone.try_state::<AppConfig>() {
@@ -90,7 +99,11 @@ fn handle_translate(app: AppHandle) {
             Ok(t) => t,
             Err(e) => {
                 println!("[clip-translate] Failed to read clipboard (non-text content?): {e}");
-                show_tooltip(&app_clone, "Clipboard does not contain text", config.auto_dismiss_seconds);
+                emit_to_tooltip(&app_clone, &serde_json::json!({
+                    "text": "Clipboard does not contain text",
+                    "auto_dismiss_seconds": config.auto_dismiss_seconds,
+                    "error": true,
+                }));
                 return;
             }
         };
@@ -98,7 +111,11 @@ fn handle_translate(app: AppHandle) {
         let text = text.trim().to_string();
         if text.is_empty() {
             println!("[clip-translate] Clipboard is empty");
-            show_tooltip(&app_clone, "Clipboard is empty", config.auto_dismiss_seconds);
+            emit_to_tooltip(&app_clone, &serde_json::json!({
+                "text": "Clipboard is empty",
+                "auto_dismiss_seconds": config.auto_dismiss_seconds,
+                "error": true,
+            }));
             return;
         }
 
@@ -109,11 +126,18 @@ fn handle_translate(app: AppHandle) {
         match deepl::translate(&config.api_key, &text, &config.target_lang).await {
             Ok(translation) => {
                 println!("[clip-translate] Translation received: {:?}", &translation[..translation.len().min(80)]);
-                show_tooltip(&app_clone, &translation, config.auto_dismiss_seconds);
+                emit_to_tooltip(&app_clone, &serde_json::json!({
+                    "text": translation,
+                    "auto_dismiss_seconds": config.auto_dismiss_seconds,
+                }));
             }
             Err(e) => {
                 println!("[clip-translate] Translation failed: {e}");
-                show_tooltip(&app_clone, &format!("Error: {e}"), config.auto_dismiss_seconds);
+                emit_to_tooltip(&app_clone, &serde_json::json!({
+                    "text": format!("Error: {e}"),
+                    "auto_dismiss_seconds": config.auto_dismiss_seconds,
+                    "error": true,
+                }));
             }
         }
     });
