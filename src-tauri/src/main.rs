@@ -5,6 +5,7 @@ mod config;
 mod deepl;
 
 use config::AppConfig;
+use log::{error, info, warn};
 use std::sync::Mutex;
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder},
@@ -26,7 +27,7 @@ fn show_tooltip(app: &AppHandle, translation: &str) {
     let position = match app.cursor_position() {
         Ok(pos) => pos,
         Err(e) => {
-            eprintln!("Failed to get cursor position: {e}");
+            error!("Failed to get cursor position: {e}");
             return;
         }
     };
@@ -38,7 +39,7 @@ fn show_tooltip(app: &AppHandle, translation: &str) {
 
     // Reuse existing tooltip window if still open
     if let Some(w) = app.get_webview_window("tooltip") {
-        println!("[twomatch] Reusing existing tooltip window");
+        info!("Reusing existing tooltip window");
         let _ = w.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
             x: (position.x + 10.0) as i32,
             y: (position.y + 10.0) as i32,
@@ -72,12 +73,12 @@ fn show_tooltip(app: &AppHandle, translation: &str) {
             // Listen for the frontend signaling it's ready (use once to avoid repeated fires)
             let payload_clone = payload.clone();
             w.once("tooltip-ready", move |_| {
-                println!("[twomatch] Tooltip ready, sending translation");
+                info!("Tooltip ready, sending translation");
                 let _ = handle.emit("show-translation", &payload_clone);
                 let _ = handle.show();
             });
         }
-        Err(e) => eprintln!("Failed to create tooltip window: {e}"),
+        Err(e) => error!("Failed to create tooltip window: {e}"),
     }
 }
 
@@ -113,7 +114,7 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
         let config: AppConfig = match app_clone.try_state::<Mutex<AppConfig>>() {
             Some(c) => c.lock().unwrap().clone(),
             None => {
-                eprintln!("Config not available");
+                error!("Config not available");
                 return;
             }
         };
@@ -133,7 +134,7 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
                 match app_clone.clipboard().read_text() {
                     Ok(t) => t,
                     Err(e) => {
-                        println!("[twomatch] Failed to read {source_label} (non-text content?): {e}");
+                        warn!("Failed to read {source_label} (non-text content?): {e}");
                         emit_to_tooltip(&app_clone, &serde_json::json!({
                             "text": "Clipboard does not contain text",
                             "auto_dismiss_seconds": config.auto_dismiss_seconds,
@@ -147,7 +148,7 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
                 match read_primary_selection() {
                     Ok(t) => t,
                     Err(e) => {
-                        println!("[twomatch] Failed to read {source_label}: {e}");
+                        warn!("Failed to read {source_label}: {e}");
                         emit_to_tooltip(&app_clone, &serde_json::json!({
                             "text": format!("Failed to read selection: {e}"),
                             "auto_dismiss_seconds": config.auto_dismiss_seconds,
@@ -161,7 +162,7 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
 
         let text = text.trim().to_string();
         if text.is_empty() {
-            println!("[twomatch] {source_label} is empty");
+            info!("{source_label} is empty");
             emit_to_tooltip(&app_clone, &serde_json::json!({
                 "text": format!("No text in {source_label}"),
                 "auto_dismiss_seconds": config.auto_dismiss_seconds,
@@ -170,20 +171,20 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
             return;
         }
 
-        println!("[twomatch] {source_label} text: {:?}", &text[..text.len().min(80)]);
-        println!("[twomatch] Translating to {}...", config.target_lang);
+        info!("{source_label} text: {:?}", &text[..text.len().min(80)]);
+        info!("Translating to {}...", config.target_lang);
 
         // Translate
         match deepl::translate(&config.api_key, &text, &config.target_lang).await {
             Ok(translation) => {
-                println!("[twomatch] Translation received: {:?}", &translation[..translation.len().min(80)]);
+                info!("Translation received: {:?}", &translation[..translation.len().min(80)]);
                 emit_to_tooltip(&app_clone, &serde_json::json!({
                     "text": translation,
                     "auto_dismiss_seconds": config.auto_dismiss_seconds,
                 }));
             }
             Err(e) => {
-                println!("[twomatch] Translation failed: {e}");
+                error!("Translation failed: {e}");
                 emit_to_tooltip(&app_clone, &serde_json::json!({
                     "text": format!("Error: {e}"),
                     "auto_dismiss_seconds": config.auto_dismiss_seconds,
@@ -250,15 +251,16 @@ fn save_config_cmd(
     *state.lock().unwrap() = new_config.clone();
     config::save_config(&new_config)?;
 
-    println!("[twomatch] Config saved and shortcuts re-registered");
+    info!("Config saved and shortcuts re-registered");
     Ok(())
 }
 
 fn main() {
     let config = match config::load_config() {
         Ok(c) => c,
-        Err(e) => {
-            eprintln!("{e}");
+        Err(_e) => {
+            // Config error logged to stderr here (log plugin not yet initialized)
+            eprintln!("[twomatch] {_e}");
             // Return a default config so the app can still boot and show settings
             AppConfig {
                 api_key: String::new(),
@@ -276,30 +278,46 @@ fn main() {
 
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![get_config, save_config_cmd])
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .targets([
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder {
+                        path: std::env::temp_dir(),
+                        file_name: Some("twomatch".into()),
+                    }),
+                ])
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepOne)
+                .max_file_size(100_000) // ~100KB
+                .level(log::LevelFilter::Info)
+                .level_for("hyper", log::LevelFilter::Warn)
+                .level_for("reqwest", log::LevelFilter::Warn)
+                .build(),
+        )
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
-                    println!("[twomatch] Shortcut event: {:?} state={:?}", shortcut, event.state());
+                    info!("Shortcut event: {:?} state={:?}", shortcut, event.state());
                     if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
                         let config_state = app.try_state::<Mutex<AppConfig>>().unwrap();
                         let config = config_state.lock().unwrap();
                         let clipboard_shortcut: Shortcut = config.hotkey.parse().unwrap();
                         if shortcut == &clipboard_shortcut {
-                            println!("[twomatch] Clipboard hotkey matched");
+                            info!("Clipboard hotkey matched");
                             handle_translate(app.clone(), ClipboardSource::Standard);
                             return;
                         }
                         if let Some(ref linux_sel_str) = config.hotkey_linux_selection {
                             if let Ok(linux_sel_shortcut) = linux_sel_str.parse::<Shortcut>() {
                                 if shortcut == &linux_sel_shortcut {
-                                    println!("[twomatch] Linux selection hotkey matched");
+                                    info!("Linux selection hotkey matched");
                                     handle_translate(app.clone(), ClipboardSource::Primary);
                                     return;
                                 }
                             }
                         }
-                        println!("[twomatch] Unknown shortcut: {:?}", shortcut);
+                        warn!("Unknown shortcut: {:?}", shortcut);
                     }
                 })
                 .build(),
@@ -313,7 +331,7 @@ fn main() {
                 .parse()
                 .map_err(|e| format!("Invalid hotkey '{}': {e}", hotkey_str))?;
             app.global_shortcut().register(shortcut)?;
-            println!("[twomatch] Registered clipboard hotkey: {hotkey_str}");
+            info!("Registered clipboard hotkey: {hotkey_str}");
 
             // Register linux selection hotkey (Linux only, optional)
             if let Some(ref linux_sel_str) = hotkey_linux_selection_str {
@@ -321,7 +339,7 @@ fn main() {
                     .parse()
                     .map_err(|e| format!("Invalid hotkey_linux_selection '{}': {e}", linux_sel_str))?;
                 app.global_shortcut().register(linux_sel_shortcut)?;
-                println!("[twomatch] Registered linux selection hotkey: {linux_sel_str}");
+                info!("Registered linux selection hotkey: {linux_sel_str}");
             }
 
             // System tray
@@ -376,7 +394,7 @@ fn main() {
 }
 
 fn show_fatal_error(message: &str) {
-    eprintln!("{message}");
+    error!("{message}");
 
     #[cfg(target_os = "windows")]
     {
