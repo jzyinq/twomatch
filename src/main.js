@@ -5,6 +5,28 @@ const { getCurrentWindow } = window.__TAURI__.window;
 let dismissTimer = null;
 let isHovering = false;
 
+const dismissBar = document.getElementById("dismiss-bar");
+
+function startDismissBar(durationMs) {
+  dismissBar.style.transition = "none";
+  dismissBar.style.width = "100%";
+  dismissStartTime = Date.now();
+  dismissDuration = durationMs;
+  dismissRemaining = durationMs;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      dismissBar.style.transition = `width ${durationMs}ms linear`;
+      dismissBar.style.width = "0";
+    });
+  });
+}
+
+
+function resetDismissBar() {
+  dismissBar.style.transition = "none";
+  dismissBar.style.width = "0";
+}
+
 function setLoading() {
   const el = document.getElementById("translation-text");
   el.innerHTML = '<span class="loading-dots">Translating<span>.</span><span>.</span><span>.</span></span>';
@@ -14,6 +36,7 @@ function setLoading() {
     clearTimeout(dismissTimer);
     dismissTimer = null;
   }
+  resetDismissBar();
 }
 
 function showTranslation({ text, auto_dismiss_seconds, error }) {
@@ -30,10 +53,15 @@ function showTranslation({ text, auto_dismiss_seconds, error }) {
 
   // Auto-dismiss (skip if mouse is hovering)
   if (dismissTimer) clearTimeout(dismissTimer);
+  resetDismissBar();
   if (auto_dismiss_seconds > 0 && !isHovering) {
+    const ms = auto_dismiss_seconds * 1000;
     dismissTimer = setTimeout(() => {
       getCurrentWindow().hide();
-    }, auto_dismiss_seconds * 1000);
+    }, ms);
+    if (!error) {
+      startDismissBar(ms);
+    }
   }
 }
 
@@ -56,15 +84,18 @@ tooltip.addEventListener("mouseenter", () => {
   if (dismissTimer) {
     clearTimeout(dismissTimer);
     dismissTimer = null;
+    resetDismissBar();
   }
 });
 
 // Resume auto-dismiss on mouse leave
 tooltip.addEventListener("mouseleave", () => {
   isHovering = false;
+  const resumeMs = 3000;
   dismissTimer = setTimeout(() => {
     getCurrentWindow().hide();
-  }, 3000);
+  }, resumeMs);
+  startDismissBar(resumeMs);
 });
 
 // Close button
