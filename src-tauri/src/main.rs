@@ -232,6 +232,23 @@ fn clear_history(db: tauri::State<'_, Mutex<Connection>>) -> Result<(), String> 
 }
 
 #[tauri::command]
+fn open_history(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("history") {
+        let _ = w.set_focus();
+        return;
+    }
+    let _ = WebviewWindowBuilder::new(
+        &app,
+        "history",
+        tauri::WebviewUrl::App("history.html".into()),
+    )
+    .title("Translation History")
+    .inner_size(560.0, 600.0)
+    .resizable(true)
+    .build();
+}
+
+#[tauri::command]
 fn save_config_cmd(
     app: AppHandle,
     state: tauri::State<'_, Mutex<AppConfig>>,
@@ -308,7 +325,7 @@ fn main() {
     let hotkey_linux_selection_str = config.hotkey_linux_selection.clone();
 
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_config, save_config_cmd, get_history, clear_history])
+        .invoke_handler(tauri::generate_handler![get_config, save_config_cmd, get_history, clear_history, open_history])
         .plugin(
             tauri_plugin_log::Builder::new()
                 .targets([
