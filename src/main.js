@@ -1,6 +1,6 @@
 const { listen, emit } = window.__TAURI__.event;
 const { writeText } = window.__TAURI__.clipboardManager;
-const { getCurrentWindow } = window.__TAURI__.window;
+const { getCurrentWindow, WebviewWindow } = window.__TAURI__.window;
 
 let dismissTimer = null;
 let isHovering = false;
@@ -112,4 +112,21 @@ document.getElementById("copy-btn").addEventListener("click", async () => {
   setTimeout(() => {
     msg.style.display = "none";
   }, 1500);
+});
+
+// History button — open history window and hide tooltip
+document.getElementById("history-btn").addEventListener("click", async () => {
+  getCurrentWindow().hide();
+  const existing = await WebviewWindow.getByLabel("history");
+  if (existing) {
+    await existing.setFocus();
+  } else {
+    new WebviewWindow("history", {
+      url: "history.html",
+      title: "Translation History",
+      width: 560,
+      height: 600,
+      resizable: true,
+    });
+  }
 });

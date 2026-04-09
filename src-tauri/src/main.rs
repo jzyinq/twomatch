@@ -3,9 +3,12 @@
 
 mod config;
 mod deepl;
+mod history;
 
 use config::AppConfig;
+use history::TranslationEntry;
 use log::{error, info, warn};
+use rusqlite::Connection;
 use std::sync::Mutex;
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder},
@@ -182,6 +185,22 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
                     "text": translation,
                     "auto_dismiss_seconds": config.auto_dismiss_seconds,
                 }));
+
+                // Save to history
+                if let Some(db) = app_clone.try_state::<Mutex<Connection>>() {
+                    let conn = db.lock().unwrap();
+                    if let Err(e) = history::save_translation(
+                        &conn,
+                        &text,
+                        &translation,
+                        &config.target_lang,
+                    ) {
+                        error!("Failed to save translation to history: {e}");
+                    } else {
+                        // Notify history window if open
+                        let _ = app_clone.emit("history-updated", ());
+                    }
+                }
             }
             Err(e) => {
                 error!("Translation failed: {e}");
@@ -198,6 +217,18 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
 #[tauri::command]
 fn get_config(state: tauri::State<'_, Mutex<AppConfig>>) -> Result<AppConfig, String> {
     Ok(state.lock().unwrap().clone())
+}
+
+#[tauri::command]
+fn get_history(db: tauri::State<'_, Mutex<Connection>>) -> Result<Vec<TranslationEntry>, String> {
+    let conn = db.lock().unwrap();
+    history::get_translations(&conn)
+}
+
+#[tauri::command]
+fn clear_history(db: tauri::State<'_, Mutex<Connection>>) -> Result<(), String> {
+    let conn = db.lock().unwrap();
+    history::clear_translations(&conn)
 }
 
 #[tauri::command]
@@ -277,7 +308,7 @@ fn main() {
     let hotkey_linux_selection_str = config.hotkey_linux_selection.clone();
 
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_config, save_config_cmd])
+        .invoke_handler(tauri::generate_handler![get_config, save_config_cmd, get_history, clear_history])
         .plugin(
             tauri_plugin_log::Builder::new()
                 .targets([
@@ -326,6 +357,17 @@ fn main() {
             // Store config in app state (Mutex for runtime mutability)
             app.manage(Mutex::new(config.clone()));
 
+            // Initialize history database
+            match history::init_db() {
+                Ok(conn) => {
+                    app.manage(Mutex::new(conn));
+                    info!("History database initialized");
+                }
+                Err(e) => {
+                    error!("Failed to initialize history database: {e}");
+                }
+            }
+
             // Register clipboard hotkey
             let shortcut: Shortcut = hotkey_str
                 .parse()
@@ -343,15 +385,31 @@ fn main() {
             }
 
             // System tray
+            let history_item = MenuItemBuilder::with_id("history", "History").build(app)?;
             let settings = MenuItemBuilder::with_id("settings", "Settings").build(app)?;
             let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
-            let menu = MenuBuilder::new(app).items(&[&settings, &quit]).build()?;
+            let menu = MenuBuilder::new(app).items(&[&history_item, &settings, &quit]).build()?;
 
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)
                 .tooltip("twomatch")
                 .on_menu_event(|app, event| match event.id().as_ref() {
+                    "history" => {
+                        if let Some(w) = app.get_webview_window("history") {
+                            let _ = w.set_focus();
+                            return;
+                        }
+                        let _ = WebviewWindowBuilder::new(
+                            app,
+                            "history",
+                            tauri::WebviewUrl::App("history.html".into()),
+                        )
+                        .title("Translation History")
+                        .inner_size(560.0, 600.0)
+                        .resizable(true)
+                        .build();
+                    }
                     "settings" => {
                         if let Some(w) = app.get_webview_window("settings") {
                             let _ = w.set_focus();
