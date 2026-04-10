@@ -25,7 +25,7 @@ enum ClipboardSource {
     Primary,
 }
 
-fn show_tooltip(app: &AppHandle, translation: &str) {
+fn show_tooltip(app: &AppHandle, translation: &str, target_lang: Option<&str>) {
     // Get cursor position
     let position = match app.cursor_position() {
         Ok(pos) => pos,
@@ -36,9 +36,12 @@ fn show_tooltip(app: &AppHandle, translation: &str) {
     };
 
     let is_loading = translation == "__loading__";
-    let payload = serde_json::json!({
+    let mut payload = serde_json::json!({
         "loading": is_loading,
     });
+    if let Some(tl) = target_lang {
+        payload["target_lang"] = serde_json::Value::String(tl.to_string());
+    }
 
     // Reuse existing tooltip window if still open
     if let Some(w) = app.get_webview_window("tooltip") {
@@ -104,8 +107,13 @@ fn read_primary_selection() -> Result<String, String> {
 }
 
 fn handle_translate(app: AppHandle, source: ClipboardSource) {
+    // Read target_lang from config early so we can show it in loading state
+    let target_lang_for_loading = app
+        .try_state::<Mutex<AppConfig>>()
+        .map(|c| c.lock().unwrap().target_lang.clone());
+
     // Show loading state immediately at cursor position
-    show_tooltip(&app, "__loading__");
+    show_tooltip(&app, "__loading__", target_lang_for_loading.as_deref());
 
     let source_label = match source {
         ClipboardSource::Standard => "clipboard",
@@ -179,11 +187,13 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
 
         // Translate
         match deepl::translate(&config.api_key, &text, &config.target_lang).await {
-            Ok(translation) => {
-                info!("Translation received: {:?}", &translation[..translation.len().min(80)]);
+            Ok(result) => {
+                info!("Translation received: {:?}", &result.text[..result.text.len().min(80)]);
                 emit_to_tooltip(&app_clone, &serde_json::json!({
-                    "text": translation,
+                    "text": &result.text,
                     "auto_dismiss_seconds": config.auto_dismiss_seconds,
+                    "detected_source_language": &result.detected_source_language,
+                    "target_lang": &config.target_lang,
                 }));
 
                 // Save to history
@@ -192,8 +202,9 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
                     if let Err(e) = history::save_translation(
                         &conn,
                         &text,
-                        &translation,
+                        &result.text,
                         &config.target_lang,
+                        &result.detected_source_language,
                     ) {
                         error!("Failed to save translation to history: {e}");
                     } else {

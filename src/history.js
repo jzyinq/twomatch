@@ -39,7 +39,7 @@ function renderHistory(entries) {
 
     const arrow = document.createElement("div");
     arrow.className = "arrow-row";
-    arrow.textContent = "\u2192 " + entry.target_lang;
+    arrow.textContent = entry.source_lang + " \u2192 " + entry.target_lang;
 
     const translated = document.createElement("div");
     translated.className = "translated-text";

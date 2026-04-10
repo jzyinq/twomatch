@@ -28,11 +28,12 @@ function resetDismissBar() {
   dismissBar.style.width = "0";
 }
 
-function setLoading() {
+function setLoading(targetLang) {
   const el = document.getElementById("translation-text");
   el.innerHTML = '<span class="loading-dots">Translating<span>.</span><span>.</span><span>.</span></span>';
   document.getElementById("tooltip").classList.remove("error");
   document.getElementById("copy-btn").disabled = true;
+  document.getElementById("label").textContent = targetLang ? `?? → ${targetLang}` : "?? → ??";
   if (dismissTimer) {
     clearTimeout(dismissTimer);
     dismissTimer = null;
@@ -40,7 +41,7 @@ function setLoading() {
   resetDismissBar();
 }
 
-function showTranslation({ text, auto_dismiss_seconds, error }) {
+function showTranslation({ text, auto_dismiss_seconds, error, detected_source_language, target_lang }) {
   console.log("[twomatch] Showing translation:", text);
   const el = document.getElementById("translation-text");
   el.textContent = text;
@@ -48,8 +49,12 @@ function showTranslation({ text, auto_dismiss_seconds, error }) {
 
   if (error) {
     document.getElementById("tooltip").classList.add("error");
+    document.getElementById("label").textContent = "?? → ??";
   } else {
     document.getElementById("tooltip").classList.remove("error");
+    const src = detected_source_language || "??";
+    const tgt = target_lang || "??";
+    document.getElementById("label").textContent = `${src} → ${tgt}`;
   }
 
   // Auto-dismiss (skip if mouse is hovering)
@@ -69,7 +74,7 @@ function showTranslation({ text, auto_dismiss_seconds, error }) {
 // Listen for events from the backend (persistent listener)
 listen("show-translation", (event) => {
   if (event.payload.loading) {
-    setLoading();
+    setLoading(event.payload.target_lang);
   } else {
     showTranslation(event.payload);
   }
