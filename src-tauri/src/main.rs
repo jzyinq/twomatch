@@ -26,13 +26,9 @@ enum ClipboardSource {
 }
 
 fn show_tooltip(app: &AppHandle, translation: &str, target_lang: Option<&str>) {
-    info!("show_tooltip called with target_lang={:?}", target_lang);
     // Get cursor position
     let position = match app.cursor_position() {
-        Ok(pos) => {
-            info!("Cursor position: {:?}", pos);
-            pos
-        }
+        Ok(pos) => pos,
         Err(e) => {
             error!("Failed to get cursor position: {e}");
             return;
@@ -111,16 +107,13 @@ fn read_primary_selection() -> Result<String, String> {
 }
 
 fn handle_translate(app: AppHandle, source: ClipboardSource) {
-    info!("handle_translate called");
     // Read target_lang from config early so we can show it in loading state
     let target_lang_for_loading = app
         .try_state::<Mutex<AppConfig>>()
         .map(|c| c.lock().unwrap().target_lang.clone());
-    info!("target_lang_for_loading: {:?}", target_lang_for_loading);
 
     // Show loading state immediately at cursor position
     show_tooltip(&app, "__loading__", target_lang_for_loading.as_deref());
-    info!("show_tooltip returned");
 
     let source_label = match source {
         ClipboardSource::Standard => "clipboard",
@@ -369,18 +362,20 @@ fn main() {
                         let config_state = app.try_state::<Mutex<AppConfig>>().unwrap();
                         let config = config_state.lock().unwrap();
                         let clipboard_shortcut: Shortcut = config.hotkey.parse().unwrap();
+                        let linux_sel_shortcut = config.hotkey_linux_selection.as_ref()
+                            .and_then(|s| s.parse::<Shortcut>().ok());
+                        drop(config); // Release lock before calling handle_translate
+
                         if shortcut == &clipboard_shortcut {
                             info!("Clipboard hotkey matched");
                             handle_translate(app.clone(), ClipboardSource::Standard);
                             return;
                         }
-                        if let Some(ref linux_sel_str) = config.hotkey_linux_selection {
-                            if let Ok(linux_sel_shortcut) = linux_sel_str.parse::<Shortcut>() {
-                                if shortcut == &linux_sel_shortcut {
-                                    info!("Linux selection hotkey matched");
-                                    handle_translate(app.clone(), ClipboardSource::Primary);
-                                    return;
-                                }
+                        if let Some(ref lss) = linux_sel_shortcut {
+                            if shortcut == lss {
+                                info!("Linux selection hotkey matched");
+                                handle_translate(app.clone(), ClipboardSource::Primary);
+                                return;
                             }
                         }
                         warn!("Unknown shortcut: {:?}", shortcut);
