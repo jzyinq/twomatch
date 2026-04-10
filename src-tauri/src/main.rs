@@ -26,9 +26,13 @@ enum ClipboardSource {
 }
 
 fn show_tooltip(app: &AppHandle, translation: &str, target_lang: Option<&str>) {
+    info!("show_tooltip called with target_lang={:?}", target_lang);
     // Get cursor position
     let position = match app.cursor_position() {
-        Ok(pos) => pos,
+        Ok(pos) => {
+            info!("Cursor position: {:?}", pos);
+            pos
+        }
         Err(e) => {
             error!("Failed to get cursor position: {e}");
             return;
@@ -107,13 +111,16 @@ fn read_primary_selection() -> Result<String, String> {
 }
 
 fn handle_translate(app: AppHandle, source: ClipboardSource) {
+    info!("handle_translate called");
     // Read target_lang from config early so we can show it in loading state
     let target_lang_for_loading = app
         .try_state::<Mutex<AppConfig>>()
         .map(|c| c.lock().unwrap().target_lang.clone());
+    info!("target_lang_for_loading: {:?}", target_lang_for_loading);
 
     // Show loading state immediately at cursor position
     show_tooltip(&app, "__loading__", target_lang_for_loading.as_deref());
+    info!("show_tooltip returned");
 
     let source_label = match source {
         ClipboardSource::Standard => "clipboard",
