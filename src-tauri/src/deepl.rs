@@ -1,6 +1,11 @@
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
+pub struct TranslateResult {
+    pub text: String,
+    pub detected_source_language: String,
+}
+
 #[derive(Serialize)]
 struct TranslateRequest {
     text: Vec<String>,
@@ -15,9 +20,10 @@ struct TranslateResponse {
 #[derive(Deserialize)]
 struct Translation {
     text: String,
+    detected_source_language: String,
 }
 
-pub async fn translate(api_key: &str, text: &str, target_lang: &str) -> Result<String, String> {
+pub async fn translate(api_key: &str, text: &str, target_lang: &str) -> Result<TranslateResult, String> {
     let base_url = if api_key.ends_with(":fx") {
         "https://api-free.deepl.com"
     } else {
@@ -53,6 +59,9 @@ pub async fn translate(api_key: &str, text: &str, target_lang: &str) -> Result<S
         .translations
         .into_iter()
         .next()
-        .map(|t| t.text)
+        .map(|t| TranslateResult {
+            text: t.text,
+            detected_source_language: t.detected_source_language,
+        })
         .ok_or_else(|| "No translation returned".to_string())
 }

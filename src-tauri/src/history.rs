@@ -10,6 +10,7 @@ pub struct TranslationEntry {
     pub source_text: String,
     pub translated_text: String,
     pub target_lang: String,
+    pub source_lang: String,
     pub created_at: String,
 }
 
@@ -33,6 +34,7 @@ pub fn init_db() -> Result<Connection, String> {
             source_text TEXT NOT NULL,
             translated_text TEXT NOT NULL,
             target_lang TEXT NOT NULL,
+            source_lang TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
         );",
     )
@@ -46,10 +48,11 @@ pub fn save_translation(
     source_text: &str,
     translated_text: &str,
     target_lang: &str,
+    source_lang: &str,
 ) -> Result<(), String> {
     conn.execute(
-        "INSERT INTO translations (source_text, translated_text, target_lang) VALUES (?1, ?2, ?3)",
-        rusqlite::params![source_text, translated_text, target_lang],
+        "INSERT INTO translations (source_text, translated_text, target_lang, source_lang) VALUES (?1, ?2, ?3, ?4)",
+        rusqlite::params![source_text, translated_text, target_lang, source_lang],
     )
     .map_err(|e| format!("Failed to insert translation: {e}"))?;
 
@@ -68,7 +71,7 @@ pub fn save_translation(
 pub fn get_translations(conn: &Connection) -> Result<Vec<TranslationEntry>, String> {
     let mut stmt = conn
         .prepare(
-            "SELECT id, source_text, translated_text, target_lang, created_at
+            "SELECT id, source_text, translated_text, target_lang, source_lang, created_at
              FROM translations
              ORDER BY created_at DESC, id DESC",
         )
@@ -81,7 +84,8 @@ pub fn get_translations(conn: &Connection) -> Result<Vec<TranslationEntry>, Stri
                 source_text: row.get(1)?,
                 translated_text: row.get(2)?,
                 target_lang: row.get(3)?,
-                created_at: row.get(4)?,
+                source_lang: row.get(4)?,
+                created_at: row.get(5)?,
             })
         })
         .map_err(|e| format!("Failed to query translations: {e}"))?
