@@ -300,6 +300,12 @@ fn open_composer_window(app: &AppHandle) {
     .title("Manual Translation")
     .inner_size(960.0, 620.0)
     .resizable(true)
+    .on_window_event(|window, event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            let _ = window.hide();
+        }
+    })
     .build();
 }
 
