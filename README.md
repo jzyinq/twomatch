@@ -10,8 +10,9 @@ A lightweight system tray app that translates your clipboard text with a single 
 - **Floating tooltip** — shows the result right next to your cursor, auto-dismisses after a timeout
 - **Loading state** — tooltip appears instantly with an animated indicator while the translation is in progress
 - **Linux selection support** — optionally translate mouse-selected text (primary selection) via a second hotkey, no need to copy first
+- **Manual translation window** — type source text on the left and see translated output on the right with an in-window target-language switcher
 - **System tray** — runs quietly in the background, out of your way
-- **Configurable** — target language, hotkeys, and dismiss timeout are all customizable via a simple TOML file
+- **Configurable** — target language, clipboard hotkey, manual-window hotkey, Linux selection hotkey, and dismiss timeout are all customizable via a simple TOML file
 - **No browser or Electron** — native app, minimal resource usage
 
 ## Installation
@@ -71,13 +72,15 @@ Edit it with your API key and preferences:
 api_key = "your-deepl-api-key-here"
 target_lang = "EN"
 hotkey = "Alt+Shift+Y"
+# Manual translation window hotkey.
+hotkey_manual_translate = "Alt+Shift+Return"
 # Linux only: translate the primary selection (text selected with mouse)
 # Requires xclip. Uncomment to enable.
 # hotkey_linux_selection = "Super+T"
 auto_dismiss_seconds = 5
 ```
 
-The app will exit with a message on first run — set your `api_key`, then restart.
+On first run, the app creates the default config and opens Settings if `api_key` is empty. `hotkey` controls clipboard translation, `hotkey_manual_translate` opens the manual translation window, and `hotkey_linux_selection` optionally translates the Linux primary selection.
 
 ## Built with
 

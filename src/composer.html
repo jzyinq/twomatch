@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="composer.css" />
+  <title>Manual Translation</title>
+</head>
+<body>
+  <div id="composer" data-state="loading">
+    <header id="toolbar">
+      <div>
+        <h1>Manual Translation</h1>
+        <p id="status-text">Loading preferences...</p>
+      </div>
+
+      <label id="target-field" for="target-lang">
+        <span>Target</span>
+          <select id="target-lang" disabled>
+          <option value="EN">EN</option>
+          <option value="PL">PL</option>
+          <option value="UK">UK</option>
+        </select>
+      </label>
+    </header>
+
+    <main id="panes">
+      <section class="pane">
+        <div class="pane-header">
+          <label for="source-text">Source</label>
+        </div>
+        <textarea
+          id="source-text"
+          disabled
+          spellcheck="true"
+          placeholder="Type or paste text here"
+        ></textarea>
+      </section>
+
+      <section class="pane">
+        <div class="pane-header">
+          <label for="translation-output">Translation</label>
+          <span id="translation-meta">
+            <span id="translation-pending-indicator">Updating...</span>
+            <span id="language-pair"></span>
+          </span>
+        </div>
+        <div id="translation-output" aria-live="polite">
+          Preparing translation window...
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="composer.js"></script>
+</body>
+</html>

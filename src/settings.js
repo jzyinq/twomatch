@@ -4,6 +4,7 @@ const form = document.getElementById("settings-form");
 const statusMsg = document.getElementById("status-msg");
 const toggleKeyBtn = document.getElementById("toggle-key");
 const apiKeyInput = document.getElementById("api_key");
+const manualHotkeyInput = document.getElementById("hotkey_manual_translate");
 
 async function loadConfig() {
   try {
@@ -11,6 +12,7 @@ async function loadConfig() {
     apiKeyInput.value = config.api_key || "";
     document.getElementById("target_lang").value = config.target_lang || "";
     document.getElementById("hotkey").value = config.hotkey || "";
+    manualHotkeyInput.value = config.hotkey_manual_translate || "";
     document.getElementById("hotkey_linux_selection").value =
       config.hotkey_linux_selection || "";
     document.getElementById("auto_dismiss_seconds").value =
@@ -26,12 +28,14 @@ form.addEventListener("submit", async (e) => {
   saveBtn.disabled = true;
   statusMsg.textContent = "";
   statusMsg.className = "";
+  manualHotkeyInput.value = manualHotkeyInput.value.trim() || "Alt+Shift+Return";
 
   const linuxSel = document.getElementById("hotkey_linux_selection").value.trim();
   const newConfig = {
     api_key: apiKeyInput.value.trim(),
     target_lang: document.getElementById("target_lang").value.trim(),
     hotkey: document.getElementById("hotkey").value.trim(),
+    hotkey_manual_translate: manualHotkeyInput.value,
     hotkey_linux_selection: linuxSel || null,
     auto_dismiss_seconds: parseInt(
       document.getElementById("auto_dismiss_seconds").value,
