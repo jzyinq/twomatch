@@ -292,7 +292,7 @@ fn open_composer_window(app: &AppHandle) {
         return;
     }
 
-    let _ = WebviewWindowBuilder::new(
+    if let Ok(window) = WebviewWindowBuilder::new(
         app,
         "composer",
         tauri::WebviewUrl::App("composer.html".into()),
@@ -300,13 +300,17 @@ fn open_composer_window(app: &AppHandle) {
     .title("Manual Translation")
     .inner_size(960.0, 620.0)
     .resizable(true)
-    .on_window_event(|window, event| {
-        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-            api.prevent_close();
-            let _ = window.hide();
-        }
-    })
-    .build();
+    .build()
+    {
+        let window_to_hide = window.clone();
+        window.on_window_event(move |event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window_to_hide.hide();
+            }
+        });
+        let _ = window.set_focus();
+    }
 }
 
 #[tauri::command]
