@@ -2,7 +2,7 @@ api_key = "your-deepl-api-key-here"
 target_lang = "EN"
 hotkey = "Alt+Shift+Y"
 # Manual translation window hotkey.
-hotkey_manual_translate = "Alt+Shift+Return"
+hotkey_manual_translate = "Alt+Shift+T"
 # Linux only: hotkey to translate the primary selection (middle-click clipboard)
 # Requires xclip installed. Uncomment to enable.
 # hotkey_linux_selection = "Super+T"

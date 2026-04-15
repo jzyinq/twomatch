@@ -21,7 +21,7 @@ fn default_hotkey() -> String {
 }
 
 fn default_hotkey_manual_translate() -> String {
-    "Alt+Shift+Return".to_string()
+    "Alt+Shift+T".to_string()
 }
 
 pub fn normalize_hotkey_manual_translate(value: &str) -> String {
@@ -40,7 +40,7 @@ fn default_config_contents() -> &'static str {
     r#"api_key = ""
 target_lang = "EN"
 hotkey = "Alt+Shift+Y"
-hotkey_manual_translate = "Alt+Shift+Return"
+hotkey_manual_translate = "Alt+Shift+T"
 # Linux only: hotkey to translate the primary selection (middle-click clipboard)
 # Requires xclip installed. Uncomment to enable.
 # hotkey_linux_selection = "Super+T"
@@ -102,20 +102,20 @@ mod tests {
 
     #[test]
     fn default_manual_hotkey_is_defined() {
-        assert_eq!(default_hotkey_manual_translate(), "Alt+Shift+Return");
+        assert_eq!(default_hotkey_manual_translate(), "Alt+Shift+T");
     }
 
     #[test]
     fn default_config_template_mentions_manual_hotkey() {
         assert!(
-            default_config_contents().contains("hotkey_manual_translate = \"Alt+Shift+Return\""),
+            default_config_contents().contains("hotkey_manual_translate = \"Alt+Shift+T\""),
             "default config template should include the manual translation hotkey"
         );
     }
 
     #[test]
     fn empty_manual_hotkey_uses_default_value() {
-        assert_eq!(normalize_hotkey_manual_translate("   "), "Alt+Shift+Return");
+        assert_eq!(normalize_hotkey_manual_translate("   "), "Alt+Shift+T");
     }
 
     #[test]
@@ -142,7 +142,7 @@ mod tests {
             .unwrap();
 
             let config = load_config().unwrap();
-            assert_eq!(config.hotkey_manual_translate, "Alt+Shift+Return");
+            assert_eq!(config.hotkey_manual_translate, "Alt+Shift+T");
         })();
 
         if let Some(value) = original_xdg_config_home {

@@ -28,7 +28,7 @@ form.addEventListener("submit", async (e) => {
   saveBtn.disabled = true;
   statusMsg.textContent = "";
   statusMsg.className = "";
-  manualHotkeyInput.value = manualHotkeyInput.value.trim() || "Alt+Shift+Return";
+  manualHotkeyInput.value = manualHotkeyInput.value.trim() || "Alt+Shift+T";
 
   const linuxSel = document.getElementById("hotkey_linux_selection").value.trim();
   const newConfig = {

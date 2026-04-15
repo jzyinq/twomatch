@@ -642,7 +642,7 @@ fn main() {
                             tauri::WebviewUrl::App("settings.html".into()),
                         )
                         .title("twomatch Settings")
-                        .inner_size(480.0, 520.0)
+                        .inner_size(480.0, 620.0)
                         .resizable(true)
                         .build();
                     }
@@ -661,7 +661,7 @@ fn main() {
                     tauri::WebviewUrl::App("settings.html".into()),
                 )
                 .title("twomatch Settings")
-                .inner_size(480.0, 520.0)
+                .inner_size(480.0, 620.0)
                 .resizable(true)
                 .build();
             }

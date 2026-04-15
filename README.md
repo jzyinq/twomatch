@@ -73,14 +73,14 @@ api_key = "your-deepl-api-key-here"
 target_lang = "EN"
 hotkey = "Alt+Shift+Y"
 # Manual translation window hotkey.
-hotkey_manual_translate = "Alt+Shift+Return"
+hotkey_manual_translate = "Alt+Shift+T"
 # Linux only: translate the primary selection (text selected with mouse)
 # Requires xclip. Uncomment to enable.
 # hotkey_linux_selection = "Super+T"
 auto_dismiss_seconds = 5
 ```
 
-On first run, the app creates the default config and opens Settings if `api_key` is empty. `hotkey` controls clipboard translation, `hotkey_manual_translate` opens the manual translation window, and `hotkey_linux_selection` optionally translates the Linux primary selection.
+On first run, the app creates the default config and opens Settings if `api_key` is empty. `hotkey` controls clipboard translation, `hotkey_manual_translate` defaults to `Alt+Shift+T` and opens the manual translation window, and `hotkey_linux_selection` optionally translates the Linux primary selection.
 
 ## Built with
 
