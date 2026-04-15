@@ -4,10 +4,15 @@
 mod config;
 mod deepl;
 mod history;
+mod manual_translate;
 
 use config::AppConfig;
 use history::TranslationEntry;
 use log::{error, info, warn};
+use manual_translate::{
+    normalize_source_text, validate_target_lang, ManualTranslateRequest, ManualTranslateResponse,
+    SaveManualTranslationRequest,
+};
 use rusqlite::Connection;
 use std::sync::Mutex;
 use tauri::{
@@ -23,6 +28,13 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 enum ClipboardSource {
     Standard,
     Primary,
+}
+
+fn validate_manual_translate_hotkey(hotkey: &str) -> Result<(), String> {
+    hotkey
+        .parse::<Shortcut>()
+        .map(|_| ())
+        .map_err(|e| format!("Invalid manual translation hotkey '{}': {e}", hotkey))
 }
 
 fn show_tooltip(app: &AppHandle, translation: &str, target_lang: Option<&str>) {
@@ -57,21 +69,18 @@ fn show_tooltip(app: &AppHandle, translation: &str, target_lang: Option<&str>) {
     }
 
     // Create new tooltip window
-    let window = WebviewWindowBuilder::new(
-        app,
-        "tooltip",
-        tauri::WebviewUrl::App("index.html".into()),
-    )
-    .title("Translation")
-    .inner_size(350.0, 180.0)
-    .position(position.x + 10.0, position.y + 10.0)
-    .decorations(false)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .resizable(false)
-    .focused(true)
-    .visible(false)
-    .build();
+    let window =
+        WebviewWindowBuilder::new(app, "tooltip", tauri::WebviewUrl::App("index.html".into()))
+            .title("Translation")
+            .inner_size(350.0, 180.0)
+            .position(position.x + 10.0, position.y + 10.0)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .focused(true)
+            .visible(false)
+            .build();
 
     match window {
         Ok(w) => {
@@ -131,54 +140,62 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
         };
 
         if config.api_key.is_empty() {
-            emit_to_tooltip(&app_clone, &serde_json::json!({
-                "text": "API key not set — open Settings from the tray icon",
-                "auto_dismiss_seconds": config.auto_dismiss_seconds,
-                "error": true,
-            }));
+            emit_to_tooltip(
+                &app_clone,
+                &serde_json::json!({
+                    "text": "API key not set — open Settings from the tray icon",
+                    "auto_dismiss_seconds": config.auto_dismiss_seconds,
+                    "error": true,
+                }),
+            );
             return;
         }
 
         // Read text from the appropriate source
         let text = match source {
-            ClipboardSource::Standard => {
-                match app_clone.clipboard().read_text() {
-                    Ok(t) => t,
-                    Err(e) => {
-                        warn!("Failed to read {source_label} (non-text content?): {e}");
-                        emit_to_tooltip(&app_clone, &serde_json::json!({
+            ClipboardSource::Standard => match app_clone.clipboard().read_text() {
+                Ok(t) => t,
+                Err(e) => {
+                    warn!("Failed to read {source_label} (non-text content?): {e}");
+                    emit_to_tooltip(
+                        &app_clone,
+                        &serde_json::json!({
                             "text": "Clipboard does not contain text",
                             "auto_dismiss_seconds": config.auto_dismiss_seconds,
                             "error": true,
-                        }));
-                        return;
-                    }
+                        }),
+                    );
+                    return;
                 }
-            }
-            ClipboardSource::Primary => {
-                match read_primary_selection() {
-                    Ok(t) => t,
-                    Err(e) => {
-                        warn!("Failed to read {source_label}: {e}");
-                        emit_to_tooltip(&app_clone, &serde_json::json!({
+            },
+            ClipboardSource::Primary => match read_primary_selection() {
+                Ok(t) => t,
+                Err(e) => {
+                    warn!("Failed to read {source_label}: {e}");
+                    emit_to_tooltip(
+                        &app_clone,
+                        &serde_json::json!({
                             "text": format!("Failed to read selection: {e}"),
                             "auto_dismiss_seconds": config.auto_dismiss_seconds,
                             "error": true,
-                        }));
-                        return;
-                    }
+                        }),
+                    );
+                    return;
                 }
-            }
+            },
         };
 
         let text = text.trim().to_string();
         if text.is_empty() {
             info!("{source_label} is empty");
-            emit_to_tooltip(&app_clone, &serde_json::json!({
-                "text": format!("No text in {source_label}"),
-                "auto_dismiss_seconds": config.auto_dismiss_seconds,
-                "error": true,
-            }));
+            emit_to_tooltip(
+                &app_clone,
+                &serde_json::json!({
+                    "text": format!("No text in {source_label}"),
+                    "auto_dismiss_seconds": config.auto_dismiss_seconds,
+                    "error": true,
+                }),
+            );
             return;
         }
 
@@ -188,13 +205,19 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
         // Translate
         match deepl::translate(&config.api_key, &text, &config.target_lang).await {
             Ok(result) => {
-                info!("Translation received: {:?}", &result.text[..result.text.len().min(80)]);
-                emit_to_tooltip(&app_clone, &serde_json::json!({
-                    "text": &result.text,
-                    "auto_dismiss_seconds": config.auto_dismiss_seconds,
-                    "detected_source_language": &result.detected_source_language,
-                    "target_lang": &config.target_lang,
-                }));
+                info!(
+                    "Translation received: {:?}",
+                    &result.text[..result.text.len().min(80)]
+                );
+                emit_to_tooltip(
+                    &app_clone,
+                    &serde_json::json!({
+                        "text": &result.text,
+                        "auto_dismiss_seconds": config.auto_dismiss_seconds,
+                        "detected_source_language": &result.detected_source_language,
+                        "target_lang": &config.target_lang,
+                    }),
+                );
 
                 // Save to history
                 if let Some(db) = app_clone.try_state::<Mutex<Connection>>() {
@@ -215,11 +238,14 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
             }
             Err(e) => {
                 error!("Translation failed: {e}");
-                emit_to_tooltip(&app_clone, &serde_json::json!({
-                    "text": format!("Error: {e}"),
-                    "auto_dismiss_seconds": config.auto_dismiss_seconds,
-                    "error": true,
-                }));
+                emit_to_tooltip(
+                    &app_clone,
+                    &serde_json::json!({
+                        "text": format!("Error: {e}"),
+                        "auto_dismiss_seconds": config.auto_dismiss_seconds,
+                        "error": true,
+                    }),
+                );
             }
         }
     });
@@ -259,17 +285,95 @@ fn open_history(app: AppHandle) {
     .build();
 }
 
+fn open_composer_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("composer") {
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+
+    let _ = WebviewWindowBuilder::new(
+        app,
+        "composer",
+        tauri::WebviewUrl::App("composer.html".into()),
+    )
+    .title("Manual Translation")
+    .inner_size(960.0, 620.0)
+    .resizable(true)
+    .build();
+}
+
+#[tauri::command]
+async fn translate_manual_text(
+    state: tauri::State<'_, Mutex<AppConfig>>,
+    request: ManualTranslateRequest,
+) -> Result<ManualTranslateResponse, String> {
+    let source_text =
+        normalize_source_text(&request.text).ok_or_else(|| "Source text is empty".to_string())?;
+    let target_lang = validate_target_lang(&request.target_lang)?;
+
+    let api_key = {
+        let config = state.lock().unwrap();
+        if config.api_key.is_empty() {
+            return Err("API key not set — open Settings from the tray icon".to_string());
+        }
+        config.api_key.clone()
+    };
+
+    let result = deepl::translate(&api_key, &source_text, &target_lang).await?;
+
+    Ok(ManualTranslateResponse {
+        text: result.text,
+        detected_source_language: result.detected_source_language,
+    })
+}
+
+#[tauri::command]
+fn save_manual_translation(
+    app: AppHandle,
+    db: tauri::State<'_, Mutex<Connection>>,
+    request: SaveManualTranslationRequest,
+) -> Result<(), String> {
+    let conn = db.lock().unwrap();
+    history::save_translation(
+        &conn,
+        &request.source_text,
+        &request.translated_text,
+        &request.target_lang,
+        &request.detected_source_language,
+    )
+    .map_err(|e| {
+        error!("Failed to save manual translation to history: {e}");
+        format!("Failed to save manual translation to history: {e}")
+    })?;
+
+    let _ = app.emit("history-updated", ());
+    Ok(())
+}
+
 #[tauri::command]
 fn save_config_cmd(
     app: AppHandle,
     state: tauri::State<'_, Mutex<AppConfig>>,
     new_config: AppConfig,
 ) -> Result<(), String> {
+    let mut new_config = new_config;
+    new_config.hotkey_manual_translate =
+        config::normalize_hotkey_manual_translate(&new_config.hotkey_manual_translate);
+
     // Validate hotkey strings parse correctly before changing anything
     let new_shortcut: Shortcut = new_config
         .hotkey
         .parse()
         .map_err(|e| format!("Invalid hotkey '{}': {e}", new_config.hotkey))?;
+    validate_manual_translate_hotkey(&new_config.hotkey_manual_translate)?;
+    let new_manual_shortcut: Shortcut =
+        new_config.hotkey_manual_translate.parse().map_err(|e| {
+            format!(
+                "Invalid manual translation hotkey '{}': {e}",
+                new_config.hotkey_manual_translate
+            )
+        })?;
     let new_linux_shortcut = match &new_config.hotkey_linux_selection {
         Some(s) if !s.is_empty() => Some(
             s.parse::<Shortcut>()
@@ -289,16 +393,43 @@ fn save_config_cmd(
     if let Err(e) = gs.register(new_shortcut) {
         // Rollback: re-register old shortcuts
         let _ = gs.register(old_config.hotkey.parse::<Shortcut>().unwrap());
+        let _ = gs.register(
+            old_config
+                .hotkey_manual_translate
+                .parse::<Shortcut>()
+                .unwrap(),
+        );
         if let Some(ref s) = old_config.hotkey_linux_selection {
             let _ = gs.register(s.parse::<Shortcut>().unwrap());
         }
         return Err(format!("Failed to register hotkey: {e}"));
+    }
+    if let Err(e) = gs.register(new_manual_shortcut) {
+        // Rollback: unregister the new main shortcut, re-register old ones
+        let _ = gs.unregister_all();
+        let _ = gs.register(old_config.hotkey.parse::<Shortcut>().unwrap());
+        let _ = gs.register(
+            old_config
+                .hotkey_manual_translate
+                .parse::<Shortcut>()
+                .unwrap(),
+        );
+        if let Some(ref s) = old_config.hotkey_linux_selection {
+            let _ = gs.register(s.parse::<Shortcut>().unwrap());
+        }
+        return Err(format!("Failed to register manual translation hotkey: {e}"));
     }
     if let Some(linux_shortcut) = new_linux_shortcut {
         if let Err(e) = gs.register(linux_shortcut) {
             // Rollback: unregister the new main shortcut, re-register old ones
             let _ = gs.unregister_all();
             let _ = gs.register(old_config.hotkey.parse::<Shortcut>().unwrap());
+            let _ = gs.register(
+                old_config
+                    .hotkey_manual_translate
+                    .parse::<Shortcut>()
+                    .unwrap(),
+            );
             if let Some(ref s) = old_config.hotkey_linux_selection {
                 let _ = gs.register(s.parse::<Shortcut>().unwrap());
             }
@@ -308,10 +439,35 @@ fn save_config_cmd(
 
     // Update state and persist
     *state.lock().unwrap() = new_config.clone();
-    config::save_config(&new_config)?;
+    if let Err(e) = config::save_config(&new_config) {
+        // Rollback runtime state and shortcuts if persistence fails.
+        *state.lock().unwrap() = old_config.clone();
+        let _ = gs.unregister_all();
+        let _ = gs.register(old_config.hotkey.parse::<Shortcut>().unwrap());
+        let _ = gs.register(
+            old_config
+                .hotkey_manual_translate
+                .parse::<Shortcut>()
+                .unwrap(),
+        );
+        if let Some(ref s) = old_config.hotkey_linux_selection {
+            let _ = gs.register(s.parse::<Shortcut>().unwrap());
+        }
+        return Err(e);
+    }
 
     info!("Config saved and shortcuts re-registered");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_manual_translate_hotkey;
+
+    #[test]
+    fn rejects_invalid_manual_translate_hotkey() {
+        assert!(validate_manual_translate_hotkey("not a shortcut").is_err());
+    }
 }
 
 fn main() {
@@ -325,6 +481,7 @@ fn main() {
                 api_key: String::new(),
                 target_lang: "EN".to_string(),
                 hotkey: "Alt+Shift+Y".to_string(),
+                hotkey_manual_translate: config::normalize_hotkey_manual_translate(""),
                 hotkey_linux_selection: None,
                 auto_dismiss_seconds: 5,
             }
@@ -333,10 +490,19 @@ fn main() {
     let needs_api_key = config.api_key.is_empty();
 
     let hotkey_str = config.hotkey.clone();
+    let hotkey_manual_translate_str = config.hotkey_manual_translate.clone();
     let hotkey_linux_selection_str = config.hotkey_linux_selection.clone();
 
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_config, save_config_cmd, get_history, clear_history, open_history])
+        .invoke_handler(tauri::generate_handler![
+            get_config,
+            save_config_cmd,
+            get_history,
+            clear_history,
+            open_history,
+            save_manual_translation,
+            translate_manual_text
+        ])
         .plugin(
             tauri_plugin_log::Builder::new()
                 .targets([
@@ -362,10 +528,19 @@ fn main() {
                         let config_state = app.try_state::<Mutex<AppConfig>>().unwrap();
                         let config = config_state.lock().unwrap();
                         let clipboard_shortcut: Shortcut = config.hotkey.parse().unwrap();
-                        let linux_sel_shortcut = config.hotkey_linux_selection.as_ref()
+                        let manual_translate_shortcut: Shortcut =
+                            config.hotkey_manual_translate.parse().unwrap();
+                        let linux_sel_shortcut = config
+                            .hotkey_linux_selection
+                            .as_ref()
                             .and_then(|s| s.parse::<Shortcut>().ok());
                         drop(config); // Release lock before calling handle_translate
 
+                        if shortcut == &manual_translate_shortcut {
+                            info!("Manual translation hotkey matched");
+                            open_composer_window(app);
+                            return;
+                        }
                         if shortcut == &clipboard_shortcut {
                             info!("Clipboard hotkey matched");
                             handle_translate(app.clone(), ClipboardSource::Standard);
@@ -405,26 +580,42 @@ fn main() {
             app.global_shortcut().register(shortcut)?;
             info!("Registered clipboard hotkey: {hotkey_str}");
 
+            let manual_shortcut: Shortcut = hotkey_manual_translate_str.parse().map_err(|e| {
+                format!(
+                    "Invalid hotkey_manual_translate '{}': {e}",
+                    hotkey_manual_translate_str
+                )
+            })?;
+            app.global_shortcut().register(manual_shortcut)?;
+            info!("Registered manual translation hotkey: {hotkey_manual_translate_str}");
+
             // Register linux selection hotkey (Linux only, optional)
             if let Some(ref linux_sel_str) = hotkey_linux_selection_str {
-                let linux_sel_shortcut: Shortcut = linux_sel_str
-                    .parse()
-                    .map_err(|e| format!("Invalid hotkey_linux_selection '{}': {e}", linux_sel_str))?;
+                let linux_sel_shortcut: Shortcut = linux_sel_str.parse().map_err(|e| {
+                    format!("Invalid hotkey_linux_selection '{}': {e}", linux_sel_str)
+                })?;
                 app.global_shortcut().register(linux_sel_shortcut)?;
                 info!("Registered linux selection hotkey: {linux_sel_str}");
             }
 
             // System tray
+            let manual_translation =
+                MenuItemBuilder::with_id("manual-translation", "Manual Translation").build(app)?;
             let history_item = MenuItemBuilder::with_id("history", "History").build(app)?;
             let settings = MenuItemBuilder::with_id("settings", "Settings").build(app)?;
             let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
-            let menu = MenuBuilder::new(app).items(&[&history_item, &settings, &quit]).build()?;
+            let menu = MenuBuilder::new(app)
+                .items(&[&manual_translation, &history_item, &settings, &quit])
+                .build()?;
 
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)
                 .tooltip("twomatch")
                 .on_menu_event(|app, event| match event.id().as_ref() {
+                    "manual-translation" => {
+                        open_composer_window(app);
+                    }
                     "history" => {
                         if let Some(w) = app.get_webview_window("history") {
                             let _ = w.set_focus();
@@ -499,7 +690,10 @@ fn show_fatal_error(message: &str) {
             ) -> i32;
         }
 
-        let title: Vec<u16> = OsStr::new("twomatch").encode_wide().chain(Some(0)).collect();
+        let title: Vec<u16> = OsStr::new("twomatch")
+            .encode_wide()
+            .chain(Some(0))
+            .collect();
         let body: Vec<u16> = OsStr::new(message).encode_wide().chain(Some(0)).collect();
         unsafe {
             MessageBoxW(ptr::null_mut(), body.as_ptr(), title.as_ptr(), 0x10);

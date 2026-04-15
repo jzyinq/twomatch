@@ -1,0 +1,210 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: #1e1e2e;
+  color: #cdd6f4;
+}
+
+#composer {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  gap: 16px;
+}
+
+#toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+h1 {
+  font-size: 18px;
+  font-weight: 600;
+  color: #cdd6f4;
+}
+
+#status-text {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #a6adc8;
+}
+
+#target-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 92px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #a6adc8;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+#target-lang {
+  background: #313244;
+  color: #cdd6f4;
+  border: 1px solid #45475a;
+  border-radius: 4px;
+  padding: 8px 10px;
+  font-size: 14px;
+  outline: none;
+}
+
+#target-lang:focus,
+#source-text:focus {
+  border-color: #89b4fa;
+}
+
+#panes {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  min-height: 0;
+}
+
+.pane {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pane-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.pane-header label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #a6adc8;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+#language-pair {
+  font-size: 12px;
+  color: #6c7086;
+}
+
+#translation-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#translation-pending-indicator {
+  display: none;
+  font-size: 12px;
+  color: #f9e2af;
+}
+
+#source-text,
+#translation-output {
+  flex: 1;
+  min-height: 0;
+  background: #313244;
+  color: #cdd6f4;
+  border: 1px solid #45475a;
+  border-radius: 8px;
+  padding: 14px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+#source-text {
+  resize: none;
+  outline: none;
+}
+
+#translation-output {
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+#composer[data-state="idle"] #translation-output {
+  color: #7f849c;
+}
+
+#composer[data-state="loading"] #translation-output {
+  color: #89b4fa;
+}
+
+#composer[data-state="pending"] #translation-output {
+  color: #bac2de;
+  border-color: #f9e2af;
+}
+
+#composer[data-state="pending"] #translation-pending-indicator {
+  display: inline;
+}
+
+#composer[data-state="success"] #translation-output {
+  border-color: #a6e3a1;
+}
+
+#composer[data-state="error"] #translation-output {
+  border-color: #f38ba8;
+  color: #f38ba8;
+}
+
+#composer[data-state="idle"] #status-text {
+  color: #a6adc8;
+}
+
+#composer[data-state="loading"] #status-text {
+  color: #89b4fa;
+}
+
+#composer[data-state="pending"] #status-text {
+  color: #f9e2af;
+}
+
+#composer[data-state="success"] #status-text {
+  color: #a6e3a1;
+}
+
+#composer[data-state="error"] #status-text {
+  color: #f38ba8;
+}
+
+@media (max-width: 720px) {
+  #composer {
+    padding: 16px;
+  }
+
+  #toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  #target-field {
+    min-width: 0;
+  }
+
+  #panes {
+    grid-template-columns: 1fr;
+  }
+
+  #source-text,
+  #translation-output {
+    min-height: 220px;
+  }
+}
