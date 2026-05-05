@@ -2,26 +2,39 @@
 
 ## Overview
 
-Cross-platform clipboard translation app built with **Tauri v2**. Runs as a system tray daemon, translates clipboard text via DeepL API on a global hotkey, and shows the result in a floating tooltip near the mouse cursor.
+Cross-platform clipboard translation app built with **Tauri v2**. Runs as a system tray daemon with three main interfaces:
+
+1. **Tooltip** — floating window near cursor showing instant clipboard translation via global hotkey
+2. **Manual Translation Window (Composer)** — dedicated interface for manual text input with live translation
+3. **Settings Window** — GUI for managing configuration without editing TOML
+4. **History Window** — browsable list of recent translations (SQLite)
+
+Uses DeepL API for translation. Detects source language automatically. All user data stored locally.
 
 Related project: [lang2lang](../lang2lang/) (audio transcription) — same author, separate repo.
 
 ## Architecture
 
-### Flow
+### Multi-Window Flow
+
 ```
-Global hotkey pressed
-  → Rust: show tooltip immediately with loading state
-  → Rust: read text from clipboard or linux selection (xclip)
-  → Rust: call DeepL API (reqwest, async)
-  → Rust: emit translation to tooltip window
-  → Frontend: update tooltip with translation or error
-  → Auto-dismiss after timeout (paused while mouse hovers)
+┌─ Tooltip Translation (hotkey, default Alt+Shift+Y)
+│   → Read clipboard → DeepL API → Show tooltip with result → Auto-dismiss
+│
+├─ Manual Translation (hotkey_manual_translate, e.g. Alt+Shift+T)
+│   → Open composer window → Type/paste text → Live translation → Save to history
+│
+├─ Settings (click tray icon or menu)
+│   → Load config from TOML → Edit in GUI → Save back to TOML
+│
+└─ History (link from tooltip or manual window)
+    → Query SQLite DB → Display recent 100 translations → Copy, delete, manage
 ```
 
-### Two Input Sources
+### Multiple Input Sources
 - **Standard clipboard** (`hotkey`, default `Alt+Shift+Y`): reads via `tauri-plugin-clipboard-manager` — cross-platform
-- **Linux selection** (`hotkey_linux_selection`, e.g. `Super+T`): reads the middle-click selection via `xclip -selection primary -o` — Linux only, optional
+- **Manual text input** (`hotkey_manual_translate`): composer window with textarea
+- **Linux selection** (`hotkey_linux_selection`, e.g. `Super+T`): reads middle-click selection via `xclip -selection primary -o` — Linux only, optional
 
 ### Project Structure
 ```
@@ -32,66 +45,129 @@ twomatch/
 │   ├── capabilities/default.json # Plugin permissions
 │   ├── icons/                    # App/tray icons (generated PNGs + ICO)
 │   └── src/
-│       ├── main.rs               # Entry point: tray, hotkey, tooltip window management
+│       ├── main.rs               # Entry point: tray, window mgmt, hotkey handlers
 │       ├── deepl.rs              # DeepL API client (reqwest + rustls)
-│       └── config.rs             # TOML config loading from platform config dir
+│       ├── config.rs             # TOML config loading from platform config dir
+│       ├── history.rs            # SQLite database for translation history
+│       └── manual_translate.rs    # Validation, normalization for manual window
 ├── src/                          # Frontend (vanilla HTML/CSS/JS, no framework)
-│   ├── index.html                # Tooltip markup
-│   ├── style.css                 # Dark theme (Catppuccin-style)
-│   └── main.js                   # Event handling, copy, auto-dismiss
+│   ├── index.html                # Tooltip markup (floating translation result)
+│   ├── main.js                   # Tooltip event handling, copy, auto-dismiss
+│   ├── style.css                 # Tooltip styles (dark theme, Catppuccin-style)
+│   ├── composer.html             # Manual translation window markup
+│   ├── composer.js               # Live translation, save to history, language selection
+│   ├── composer.css              # Split-pane layout (source + translation)
+│   ├── settings.html             # Configuration form (API key, hotkeys, target lang)
+│   ├── settings.js               # Load/save config, password toggle
+│   ├── settings.css              # Settings form styles
+│   ├── history.html              # Translation history list
+│   ├── history.js                # Query DB, copy, delete entries
+│   └── history.css               # History table and list styles
 ├── package.json                  # Tauri CLI + JS plugin deps
 └── config.example.toml           # Example user config
 ```
 
 ## Key Components
 
-### `main.rs` — App lifecycle
-- **System tray**: `TrayIconBuilder` with Quit menu, uses default window icon
-- **Global shortcuts**: `tauri-plugin-global-shortcut`, two configurable hotkeys (clipboard + linux selection)
-- **Shortcut handler**: shows loading tooltip → reads text from appropriate source → spawns async translate → emits result
-- **Tooltip window**: frameless, always-on-top, skip-taskbar, positioned at cursor
-  - **Reused** if already open (repositioned + new event emitted)
-  - **Created fresh** if closed/hidden (waits for `tooltip-ready` event from frontend)
+### `main.rs` — App lifecycle & window management
+- **System tray**: `TrayIconBuilder` with Quit and Settings menu, uses default window icon
+- **Global shortcuts**: `tauri-plugin-global-shortcut`, three configurable hotkeys:
+  - `hotkey` → clipboard translation (shows tooltip)
+  - `hotkey_manual_translate` → open composer window
+  - `hotkey_linux_selection` (optional, Linux only) → translate middle-click selection
+- **Three main windows**:
+  - **Tooltip**: frameless, always-on-top, skip-taskbar, positioned at cursor (reused or recreated)
+  - **Composer**: manual translation window with source/translation panes, language selector
+  - **Settings**: GUI config editor (loads/saves to TOML file)
+  - **History**: listable translation history from SQLite DB
+- **Window management**: watches for close events, hides tooltip instead of closing (enables reuse)
 
-### `deepl.rs` — Translation
+### `deepl.rs` — Translation API client
 - Uses `reqwest` with `rustls-tls` (no system OpenSSL dependency)
 - Auto-detects free vs paid endpoint: keys ending with `:fx` → `api-free.deepl.com`
 - POST `/v2/translate` with JSON body, `DeepL-Auth-Key` header
+- Returns `{ translations: [{ detected_source_language, text }] }`
+- Error handling: returns user-friendly messages to tooltip/composer
 
-### `config.rs` — Configuration
-- Config file at platform config dir: `~/.config/twomatch/config.toml` (Linux)
+### `config.rs` — Configuration management
+- Config file at `~/.config/twomatch/config.toml` (platform config dir)
 - Auto-creates default config on first run (exits with message to set API key)
-- Fields: `api_key`, `target_lang`, `hotkey`, `hotkey_linux_selection` (optional), `auto_dismiss_seconds`
+- Fields:
+  - `api_key` (required, DeepL free/paid key)
+  - `target_lang` (e.g., "PL", "EN", "DE")
+  - `hotkey` (default: `Alt+Shift+Y`)
+  - `hotkey_manual_translate` (default: `Alt+Shift+T`)
+  - `hotkey_linux_selection` (optional, Linux only)
+  - `auto_dismiss_seconds` (tooltip dismiss timeout)
+- Settings window writes changes directly to this file
 
-### Frontend (`src/`)
-- No build step, no framework — served as static files via `frontendDist`
-- Uses `window.__TAURI__` globals (`withGlobalTauri: true` in tauri.conf.json)
-- Tooltip hides (not closes) on dismiss — enables window reuse
-- **Loading state**: tooltip appears immediately with animated "Translating..." on hotkey, updates with result when ready
-- **Error state**: errors shown in red (`#tooltip.error` CSS class), copy button disabled
-- **Auto-dismiss**: pauses while mouse hovers (tracks `isHovering` flag to handle race when translation arrives during hover), resumes 3s after mouse leaves
+### `history.rs` — Translation persistence (SQLite)
+- Database at `~/.config/twomatch/history.db`
+- Stores up to 100 most recent translations (auto-prunes older entries)
+- Schema: `translations(id, source_text, translated_text, target_lang, source_lang, created_at)`
+- Exposed via Tauri command to history window frontend
+- Functions: `save_translation()`, `get_translations()`, `clear_translations()`
+
+### `manual_translate.rs` — Input validation for composer
+- Supports 3 target languages: `PL`, `EN`, `UK`
+- `normalize_source_text()`: trims input, rejects blanks
+- `validate_target_lang()`: normalizes to uppercase, checks against whitelist
+
+### Frontend (`src/`) — Multi-window static UI
+No build step, no framework — served as static files via `frontendDist`. Uses `window.__TAURI__` for IPC.
+
+**Tooltip** (`index.html`, `main.js`, `style.css`):
+- Floating window positioned at cursor
+- Hides (not closes) on dismiss → window reuse
+- **Loading state**: animated "Translating..." appears immediately
+- **Result state**: translation + source language + copy button
+- **Error state**: red error message, copy button disabled
+- **Auto-dismiss**: pauses while hovering (tracks `isHovering` to handle translation-arrival races), resumes 3s after mouse leaves
+
+**Composer** (`composer.html`, `composer.js`, `composer.css`):
+- Split-pane layout: source textarea (left) + translation output (right)
+- Language selector: dropdown for PL, EN, UK
+- Live translation: debounced input updates → DeepL call → shows detected source language
+- Save button: saves current translation to SQLite history
+
+**Settings** (`settings.html`, `settings.js`, `settings.css`):
+- Form loads config from TOML on startup
+- API key field with show/hide toggle
+- Target language, three hotkey fields, auto-dismiss timeout
+- Save button: writes changes back to TOML file
+- Validation: provides feedback on invalid hotkey formats or unsupported languages
+
+**History** (`history.html`, `history.js`, `history.css`):
+- Table listing recent 100 translations
+- Columns: source text, translation, language pair, timestamp
+- Actions: copy translation to clipboard, delete entry
+- Clear button: empties entire history DB
 
 ## Event Protocol (Rust ↔ Frontend)
 
 | Event | Direction | Payload | Purpose |
 |-------|-----------|---------|---------|
-| `tooltip-ready` | Frontend → Rust | — | Signals webview loaded, safe to send data |
-| `show-translation` | Rust → Frontend | `{ loading: true }` | Show loading state |
-| `show-translation` | Rust → Frontend | `{ text, auto_dismiss_seconds, error? }` | Show translation or error |
+| `tooltip-ready` | Frontend → Rust | — | Tooltip webview loaded, ready for data |
+| `show-translation` | Rust → Frontend | `{ loading: true }` | Show tooltip loading state |
+| `show-translation` | Rust → Frontend | `{ text, detected_lang, auto_dismiss_seconds, error? }` | Show result or error |
+| `close-composer` | Frontend → Rust | — | User closed composer window |
+| `save-translation` | Frontend → Rust | `{ source_text, translated_text, target_lang, detected_source_language }` | Save to history DB |
 
-On first creation: Rust listens for `tooltip-ready` (once), then emits `show-translation`.
-On reuse: Rust emits `show-translation` directly (frontend listener is persistent).
+Tooltip window: Rust listens for `tooltip-ready` once on creation, then emits `show-translation` directly on reuse.
 
 ## Dependencies
 
 | Crate/Package | Purpose |
 |---|---|
-| `tauri` v2 | App framework, window management, tray |
+| `tauri` v2 | App framework, window management, tray, CLI |
 | `tauri-plugin-global-shortcut` | System-wide hotkey registration |
 | `tauri-plugin-clipboard-manager` | Clipboard read/write |
 | `reqwest` (rustls-tls) | HTTP client for DeepL API |
-| `dirs` | Platform-appropriate config directory |
-| `toml` + `serde` | Config file parsing |
+| `dirs` | Platform-appropriate config/data directory paths |
+| `toml` + `serde` | Config file parsing and serialization |
+| `rusqlite` (bundled) | SQLite database for translation history |
+| `tokio` (full) | Async runtime for API calls |
+| `tauri-plugin-log` | Logging to file |
 
 ## Commands
 
@@ -113,18 +189,29 @@ User config at `~/.config/twomatch/config.toml`:
 api_key = "your-deepl-api-key"
 target_lang = "PL"
 hotkey = "Alt+Shift+Y"
+hotkey_manual_translate = "Alt+Shift+T"
 # Linux only: translate text selected with mouse (middle-click clipboard)
 # Requires xclip installed. Uncomment to enable.
 # hotkey_linux_selection = "Super+T"
 auto_dismiss_seconds = 5
 ```
 
+**Editing config**:
+- Direct TOML edit: `~/.config/twomatch/config.toml` (must restart app)
+- Settings window GUI: click tray → Settings (live reload, no restart needed)
+
+**Supported target languages** (as of v1.4.0): `PL`, `EN`, `UK`, and others supported by DeepL API (e.g., `DE`, `FR`, `ES`, etc.)
+
 ## Known Patterns & Gotchas
 
 - **No `devUrl`** in tauri.conf.json — vanilla frontend is served directly from `frontendDist`, no dev server needed
-- **Window reuse** — tooltip window hides instead of closing, so the next hotkey press reuses it (avoids label conflicts and re-creation overhead)
+- **Window reuse** — tooltip window hides (not closes) on dismiss, so next hotkey press reuses it (avoids label conflicts and re-creation overhead)
+- **Multiple windows share state** — config and history DB are shared via Tauri commands; changes in settings window immediately affect all windows
 - **Tray icon** — uses `app.default_window_icon()`, generated from `icons/` directory
-- **Linux system deps** for building: `libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`
-- Clipboard errors (non-text content) show a user-friendly message in the tooltip instead of failing silently
+- **History is local** — SQLite DB stored at `~/.config/twomatch/history.db`, never sent to DeepL or external services
+- **Linux system deps** for building: `libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libsqlite3-dev`
+- **Clipboard errors** (non-text content) show user-friendly message in tooltip instead of failing silently
 - **Linux selection** requires `xclip` installed — reads via `xclip -selection primary -o` subprocess call
 - **`ClipboardSource` enum** in main.rs determines which read path to use (Standard vs Primary)
+- **Window close events** — app watches for `CloseRequested` to hide tooltip instead of fully closing (window reuse pattern); other windows close normally
+- **Source language detection** — DeepL API returns `detected_source_language` in response, shown in tooltip and saved to history
