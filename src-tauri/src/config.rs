@@ -10,6 +10,8 @@ pub struct AppConfig {
     pub hotkey: String,
     #[serde(default = "default_hotkey_manual_translate")]
     pub hotkey_manual_translate: String,
+    #[serde(default = "default_hotkey_screen_translate")]
+    pub hotkey_screen_translate: String,
     #[serde(default)]
     pub hotkey_linux_selection: Option<String>,
     #[serde(default = "default_auto_dismiss")]
@@ -32,6 +34,10 @@ pub fn normalize_hotkey_manual_translate(value: &str) -> String {
     trimmed.to_string()
 }
 
+pub fn default_hotkey_screen_translate() -> String {
+    "Alt+Shift+S".to_string()
+}
+
 fn default_auto_dismiss() -> u64 {
     5
 }
@@ -41,6 +47,8 @@ fn default_config_contents() -> &'static str {
 target_lang = "EN"
 hotkey = "Alt+Shift+Y"
 hotkey_manual_translate = "Alt+Shift+T"
+# Select a screen area to translate the text inside it (Windows only for now)
+hotkey_screen_translate = "Alt+Shift+S"
 # Linux only: hotkey to translate the primary selection (middle-click clipboard)
 # Requires xclip installed. Uncomment to enable.
 # hotkey_linux_selection = "Super+T"

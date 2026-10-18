@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Screen Translate</title>
+  <link rel="stylesheet" href="screen.css">
+</head>
+<body class="selecting">
+  <div id="shade"></div>
+  <div id="hint">Drag to select an area to translate &middot; <kbd>Esc</kbd> or right-click to cancel</div>
+  <div id="selection">
+    <div id="blocks"></div>
+    <div id="size-label"></div>
+  </div>
+  <div id="toolbar">
+    <span id="status"></span>
+    <span id="toolbar-actions">
+      <button id="peek-btn" title="Hold to show the original (or hold Space)">Original</button>
+      <button id="copy-btn">Copy</button>
+      <button id="close-btn" title="Close (Esc)">&times;</button>
+    </span>
+  </div>
+  <script src="screen.js"></script>
+</body>
+</html>

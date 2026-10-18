@@ -3,6 +3,8 @@ target_lang = "EN"
 hotkey = "Alt+Shift+Y"
 # Manual translation window hotkey.
 hotkey_manual_translate = "Alt+Shift+T"
+# Select a screen area to translate the text inside it (Windows only for now).
+hotkey_screen_translate = "Alt+Shift+S"
 # Linux only: hotkey to translate the primary selection (middle-click clipboard)
 # Requires xclip installed. Uncomment to enable.
 # hotkey_linux_selection = "Super+T"

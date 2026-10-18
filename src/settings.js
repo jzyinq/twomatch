@@ -13,6 +13,8 @@ async function loadConfig() {
     document.getElementById("target_lang").value = config.target_lang || "";
     document.getElementById("hotkey").value = config.hotkey || "";
     manualHotkeyInput.value = config.hotkey_manual_translate || "";
+    document.getElementById("hotkey_screen_translate").value =
+      config.hotkey_screen_translate || "";
     document.getElementById("hotkey_linux_selection").value =
       config.hotkey_linux_selection || "";
     document.getElementById("auto_dismiss_seconds").value =
@@ -36,6 +38,8 @@ form.addEventListener("submit", async (e) => {
     target_lang: document.getElementById("target_lang").value.trim(),
     hotkey: document.getElementById("hotkey").value.trim(),
     hotkey_manual_translate: manualHotkeyInput.value,
+    hotkey_screen_translate:
+      document.getElementById("hotkey_screen_translate").value.trim() || "Alt+Shift+S",
     hotkey_linux_selection: linuxSel || null,
     auto_dismiss_seconds: parseInt(
       document.getElementById("auto_dismiss_seconds").value,

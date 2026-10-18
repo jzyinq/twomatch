@@ -5,6 +5,7 @@ mod config;
 mod deepl;
 mod history;
 mod manual_translate;
+mod screen_translate;
 
 use config::AppConfig;
 use history::TranslationEntry;
@@ -119,6 +120,14 @@ fn read_primary_selection() -> Result<String, String> {
         .map_err(|e| format!("Primary selection is not valid UTF-8: {e}"))
 }
 
+/// First 80 characters of `text` for logging. Slicing by bytes would panic
+/// mid-character on non-ASCII text (Polish, Cyrillic, CJK).
+fn log_preview(text: &str) -> &str {
+    text.char_indices()
+        .nth(80)
+        .map_or(text, |(end, _)| &text[..end])
+}
+
 fn handle_translate(app: AppHandle, source: ClipboardSource) {
     // Read target_lang from config early so we can show it in loading state
     let target_lang_for_loading = app
@@ -203,16 +212,13 @@ fn handle_translate(app: AppHandle, source: ClipboardSource) {
             return;
         }
 
-        info!("{source_label} text: {:?}", &text[..text.len().min(80)]);
+        info!("{source_label} text: {:?}", log_preview(&text));
         info!("Translating to {}...", config.target_lang);
 
         // Translate
         match deepl::translate(&config.api_key, &text, &config.target_lang).await {
             Ok(result) => {
-                info!(
-                    "Translation received: {:?}",
-                    &result.text[..result.text.len().min(80)]
-                );
+                info!("Translation received: {:?}", log_preview(&result.text));
                 emit_to_tooltip(
                     &app_clone,
                     &serde_json::json!({
@@ -365,6 +371,32 @@ fn save_manual_translation(
     Ok(())
 }
 
+fn register_screen_shortcut(app: &AppHandle, config: &AppConfig) {
+    match config.hotkey_screen_translate.parse::<Shortcut>() {
+        Ok(shortcut) => match app.global_shortcut().register(shortcut) {
+            Ok(()) => info!(
+                "Registered screen translation hotkey: {}",
+                config.hotkey_screen_translate
+            ),
+            Err(e) => warn!("Failed to register screen translation hotkey: {e}"),
+        },
+        Err(e) => warn!(
+            "Invalid hotkey_screen_translate '{}': {e}",
+            config.hotkey_screen_translate
+        ),
+    }
+}
+
+fn start_screen_translate_from_tray(app: &AppHandle) {
+    // Let the tray menu fade out so it isn't part of the screen capture.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || screen_translate::start_selection(&handle));
+    });
+}
+
 #[tauri::command]
 fn save_config_cmd(
     app: AppHandle,
@@ -395,6 +427,13 @@ fn save_config_cmd(
         ),
         _ => None,
     };
+    let new_screen_shortcut: Shortcut =
+        new_config.hotkey_screen_translate.parse().map_err(|e| {
+            format!(
+                "Invalid screen translation hotkey '{}': {e}",
+                new_config.hotkey_screen_translate
+            )
+        })?;
 
     // Clone old config for rollback
     let old_config = state.lock().unwrap().clone();
@@ -416,7 +455,12 @@ fn save_config_cmd(
         if let Some(ref s) = old_config.hotkey_linux_selection {
             let _ = gs.register(s.parse::<Shortcut>().unwrap());
         }
+        register_screen_shortcut(&app, &old_config);
         return Err(format!("Failed to register hotkey: {e}"));
+    }
+    // Screen translation is a prototype: a conflicting hotkey shouldn't block saving.
+    if let Err(e) = gs.register(new_screen_shortcut) {
+        warn!("Failed to register screen translation hotkey: {e}");
     }
     if let Err(e) = gs.register(new_manual_shortcut) {
         // Rollback: unregister the new main shortcut, re-register old ones
@@ -431,6 +475,7 @@ fn save_config_cmd(
         if let Some(ref s) = old_config.hotkey_linux_selection {
             let _ = gs.register(s.parse::<Shortcut>().unwrap());
         }
+        register_screen_shortcut(&app, &old_config);
         return Err(format!("Failed to register manual translation hotkey: {e}"));
     }
     if let Some(linux_shortcut) = new_linux_shortcut {
@@ -447,6 +492,7 @@ fn save_config_cmd(
             if let Some(ref s) = old_config.hotkey_linux_selection {
                 let _ = gs.register(s.parse::<Shortcut>().unwrap());
             }
+            register_screen_shortcut(&app, &old_config);
             return Err(format!("Failed to register linux selection hotkey: {e}"));
         }
     }
@@ -467,6 +513,7 @@ fn save_config_cmd(
         if let Some(ref s) = old_config.hotkey_linux_selection {
             let _ = gs.register(s.parse::<Shortcut>().unwrap());
         }
+        register_screen_shortcut(&app, &old_config);
         return Err(e);
     }
 
@@ -476,11 +523,20 @@ fn save_config_cmd(
 
 #[cfg(test)]
 mod tests {
-    use super::validate_manual_translate_hotkey;
+    use super::{log_preview, validate_manual_translate_hotkey};
 
     #[test]
     fn rejects_invalid_manual_translate_hotkey() {
         assert!(validate_manual_translate_hotkey("not a shortcut").is_err());
+    }
+
+    #[test]
+    fn log_preview_truncates_on_char_boundary() {
+        let text = "ж".repeat(100); // 2-byte chars
+        assert_eq!(log_preview(&text).chars().count(), 80);
+        let mixed = format!("a{}", "ż".repeat(100)); // byte 80 falls mid-character
+        assert_eq!(log_preview(&mixed).chars().count(), 80);
+        assert_eq!(log_preview("short"), "short");
     }
 }
 
@@ -496,6 +552,7 @@ fn main() {
                 target_lang: "EN".to_string(),
                 hotkey: "Alt+Shift+Y".to_string(),
                 hotkey_manual_translate: config::normalize_hotkey_manual_translate(""),
+                hotkey_screen_translate: config::default_hotkey_screen_translate(),
                 hotkey_linux_selection: None,
                 auto_dismiss_seconds: 5,
             }
@@ -515,7 +572,10 @@ fn main() {
             clear_history,
             open_history,
             save_manual_translation,
-            translate_manual_text
+            translate_manual_text,
+            screen_translate::screen_overlay_ready,
+            screen_translate::close_screen_overlay,
+            screen_translate::translate_screen_region
         ])
         .plugin(
             tauri_plugin_log::Builder::new()
@@ -548,8 +608,15 @@ fn main() {
                             .hotkey_linux_selection
                             .as_ref()
                             .and_then(|s| s.parse::<Shortcut>().ok());
+                        let screen_shortcut =
+                            config.hotkey_screen_translate.parse::<Shortcut>().ok();
                         drop(config); // Release lock before calling handle_translate
 
+                        if screen_shortcut.as_ref() == Some(shortcut) {
+                            info!("Screen translation hotkey matched");
+                            screen_translate::start_selection(app);
+                            return;
+                        }
                         if shortcut == &manual_translate_shortcut {
                             info!("Manual translation hotkey matched");
                             open_composer_window(app);
@@ -612,14 +679,26 @@ fn main() {
                 info!("Registered linux selection hotkey: {linux_sel_str}");
             }
 
+            app.manage(screen_translate::ScreenSessionState::default());
+            register_screen_shortcut(app.handle(), &config);
+
             // System tray
             let manual_translation =
                 MenuItemBuilder::with_id("manual-translation", "Manual Translation").build(app)?;
+            let screen_translation =
+                MenuItemBuilder::with_id("screen-translation", "Translate Screen Area")
+                    .build(app)?;
             let history_item = MenuItemBuilder::with_id("history", "History").build(app)?;
             let settings = MenuItemBuilder::with_id("settings", "Settings").build(app)?;
             let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
             let menu = MenuBuilder::new(app)
-                .items(&[&manual_translation, &history_item, &settings, &quit])
+                .items(&[
+                    &manual_translation,
+                    &screen_translation,
+                    &history_item,
+                    &settings,
+                    &quit,
+                ])
                 .build()?;
 
             TrayIconBuilder::new()
@@ -629,6 +708,9 @@ fn main() {
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "manual-translation" => {
                         open_composer_window(app);
+                    }
+                    "screen-translation" => {
+                        start_screen_translate_from_tray(app);
                     }
                     "history" => {
                         if let Some(w) = app.get_webview_window("history") {
@@ -682,7 +764,16 @@ fn main() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
+        .map(|app| {
+            app.run(|_app, event| {
+                // Tray daemon: closing the last window (overlay, settings, history)
+                // must not quit. Explicit exits (tray "Quit") carry a code.
+                if let tauri::RunEvent::ExitRequested { code: None, api, .. } = event {
+                    api.prevent_exit();
+                }
+            })
+        })
         .unwrap_or_else(|e| show_fatal_error(&format!("twomatch failed to start:\n\n{e}")));
 }
 
