@@ -728,7 +728,8 @@ mod tests {
         for block in group_lines(lines) {
             let (x, y) = (block[0].x, block[0].y);
             let (bg, fg) = super::sample_colors(&crop, x, y, block[0].w, block[0].h);
-            println!("[{x:.0},{y:.0} bg {bg} fg {fg}] {}", join_lines(&block));
+            let lh = block.iter().map(|l| l.h).sum::<f32>() / block.len() as f32;
+            println!("[{x:.0},{y:.0} h {lh:.1} bg {bg} fg {fg}] {}", join_lines(&block));
         }
     }
 

@@ -82,6 +82,15 @@ async function translateSelection() {
   }
 }
 
+// OCR line boxes are about as tall as the font size, so the original text's
+// font size and line pitch can be recovered from them (in CSS pixels).
+function measureBlock(b, dpr) {
+  const fontSize = b.line_height / dpr;
+  const pitch =
+    b.line_count > 1 ? (b.h / dpr - fontSize) / (b.line_count - 1) : fontSize * 1.25;
+  return { fontSize, pitch: Math.max(pitch, fontSize * 1.05) };
+}
+
 function renderBlocks(blocks) {
   const dpr = window.devicePixelRatio;
   const pad = 2; // cover anti-aliased edges of the original glyphs
@@ -90,13 +99,16 @@ function renderBlocks(blocks) {
     el.className = "block";
     el.textContent = b.text;
     el.title = b.source;
-    const width = b.w / dpr + pad * 2;
-    const height = b.h / dpr + pad * 2;
+    // Lay text out on the original line pitch: each row is one pitch tall with
+    // the glyphs centred in it, so the box starts half a line gap above the
+    // first line and ends half a gap below the last.
+    const { fontSize, pitch } = measureBlock(b, dpr);
+    const gap = (pitch - fontSize) / 2;
     Object.assign(el.style, {
       left: `${b.x / dpr - pad}px`,
-      top: `${b.y / dpr - pad}px`,
-      width: `${width}px`,
-      height: `${height}px`,
+      top: `${b.y / dpr - gap}px`,
+      width: `${b.w / dpr + pad * 2}px`,
+      height: `${pitch * b.line_count}px`,
       background: b.background,
       color: b.color,
     });
@@ -110,23 +122,37 @@ function renderBlocks(blocks) {
   }
 }
 
-// Start near the original glyph size and shrink until the translation fits.
-// If it still overflows at the minimum size, let the box grow downwards.
+// Use the original font size and line pitch, and shrink (keeping the
+// pitch-to-size ratio) only as far as needed for the translation to fit.
+// Below 85% legibility wins: the box grows downwards instead.
 function fitText(el, block, dpr) {
-  const linePitch = block.h / block.line_count / dpr;
-  let size = Math.max(8, Math.min(block.line_height / dpr, linePitch / 1.15) * 0.9);
-  const minSize = Math.max(7, size * 0.55);
-  el.style.fontSize = `${size}px`;
-  while (
-    size > minSize &&
-    (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
-  ) {
-    size -= 0.5;
-    el.style.fontSize = `${size}px`;
-  }
-  if (el.scrollHeight > el.clientHeight + 1) {
+  const { fontSize, pitch } = measureBlock(block, dpr);
+  const maxSize = Math.max(9, fontSize);
+  const lineRatio = Math.min(1.8, pitch / fontSize);
+  el.style.lineHeight = String(lineRatio);
+  const overflows = () =>
+    el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+  const apply = (size) => (el.style.fontSize = `${size}px`);
+
+  apply(maxSize);
+  if (!overflows()) return;
+
+  const minSize = Math.max(8, maxSize * 0.85);
+  let lo = minSize;
+  let hi = maxSize;
+  apply(lo);
+  if (overflows()) {
+    el.style.minHeight = el.style.height;
     el.style.height = "auto";
+    return;
   }
+  while (hi - lo > 0.25) {
+    const mid = (lo + hi) / 2;
+    apply(mid);
+    if (overflows()) hi = mid;
+    else lo = mid;
+  }
+  apply(lo);
 }
 
 let flashTimer = null;
