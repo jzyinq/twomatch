@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Deserialize, Serialize, Clone)]
 pub struct AppConfig {
@@ -56,19 +56,22 @@ pub fn config_path() -> PathBuf {
 }
 
 pub fn load_config() -> Result<AppConfig, String> {
-    let path = config_path();
+    load_config_from(&config_path())
+}
+
+fn load_config_from(path: &Path) -> Result<AppConfig, String> {
     if !path.exists() {
         // Create default config
         let dir = path.parent().unwrap();
         fs::create_dir_all(dir).map_err(|e| format!("Failed to create config dir: {e}"))?;
-        fs::write(&path, default_config_contents())
+        fs::write(path, default_config_contents())
             .map_err(|e| format!("Failed to write default config: {e}"))?;
         return Err(format!(
             "Created default config at {}. Please set your DeepL API key.",
             path.display()
         ));
     }
-    let content = fs::read_to_string(&path)
+    let content = fs::read_to_string(path)
         .map_err(|e| format!("Failed to read config at {}: {e}", path.display()))?;
     let mut config: AppConfig =
         toml::from_str(&content).map_err(|e| format!("Failed to parse config: {e}"))?;
@@ -93,10 +96,9 @@ pub fn save_config(config: &AppConfig) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        default_config_contents, default_hotkey_manual_translate, load_config,
+        default_config_contents, default_hotkey_manual_translate, load_config_from,
         normalize_hotkey_manual_translate,
     };
-    use std::sync::{Mutex, OnceLock};
     use std::time::{SystemTime, UNIX_EPOCH};
     use std::{env, fs};
 
@@ -120,38 +122,22 @@ mod tests {
 
     #[test]
     fn load_config_normalizes_blank_manual_hotkey_values() {
-        static ENV_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-        let _guard = ENV_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
-
-        let original_xdg_config_home = env::var_os("XDG_CONFIG_HOME");
         let unique = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
         let test_root = env::temp_dir().join(format!("twomatch-config-test-{unique}"));
+        fs::create_dir_all(&test_root).unwrap();
+        let path = test_root.join("config.toml");
+        fs::write(
+            &path,
+            "api_key = \"key\"\ntarget_lang = \"EN\"\nhotkey = \"Alt+Shift+Y\"\nhotkey_manual_translate = \"   \"\nauto_dismiss_seconds = 5\n",
+        )
+        .unwrap();
 
-        env::set_var("XDG_CONFIG_HOME", &test_root);
-
-        let result = (|| {
-            let config_dir = test_root.join("twomatch");
-            fs::create_dir_all(&config_dir).unwrap();
-            fs::write(
-                config_dir.join("config.toml"),
-                "api_key = \"key\"\ntarget_lang = \"EN\"\nhotkey = \"Alt+Shift+Y\"\nhotkey_manual_translate = \"   \"\nauto_dismiss_seconds = 5\n",
-            )
-            .unwrap();
-
-            let config = load_config().unwrap();
-            assert_eq!(config.hotkey_manual_translate, "Alt+Shift+T");
-        })();
-
-        if let Some(value) = original_xdg_config_home {
-            env::set_var("XDG_CONFIG_HOME", value);
-        } else {
-            env::remove_var("XDG_CONFIG_HOME");
-        }
+        let result = load_config_from(&path);
         let _ = fs::remove_dir_all(&test_root);
 
-        result
+        assert_eq!(result.unwrap().hotkey_manual_translate, "Alt+Shift+T");
     }
 }

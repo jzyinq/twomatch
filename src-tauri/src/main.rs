@@ -47,6 +47,13 @@ fn show_tooltip(app: &AppHandle, translation: &str, target_lang: Option<&str>) {
         }
     };
 
+    // cursor_position() is in physical pixels; keep the window position physical too
+    // so the tooltip lands next to the cursor on scaled (HiDPI) displays.
+    let tooltip_position = tauri::Position::Physical(tauri::PhysicalPosition {
+        x: (position.x + 10.0) as i32,
+        y: (position.y + 10.0) as i32,
+    });
+
     let is_loading = translation == "__loading__";
     let mut payload = serde_json::json!({
         "loading": is_loading,
@@ -58,10 +65,7 @@ fn show_tooltip(app: &AppHandle, translation: &str, target_lang: Option<&str>) {
     // Reuse existing tooltip window if still open
     if let Some(w) = app.get_webview_window("tooltip") {
         info!("Reusing existing tooltip window");
-        let _ = w.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
-            x: (position.x + 10.0) as i32,
-            y: (position.y + 10.0) as i32,
-        }));
+        let _ = w.set_position(tooltip_position);
         let _ = w.emit("show-translation", &payload);
         let _ = w.show();
         let _ = w.set_focus();
@@ -73,7 +77,6 @@ fn show_tooltip(app: &AppHandle, translation: &str, target_lang: Option<&str>) {
         WebviewWindowBuilder::new(app, "tooltip", tauri::WebviewUrl::App("index.html".into()))
             .title("Translation")
             .inner_size(350.0, 180.0)
-            .position(position.x + 10.0, position.y + 10.0)
             .decorations(false)
             .always_on_top(true)
             .skip_taskbar(true)
@@ -84,6 +87,7 @@ fn show_tooltip(app: &AppHandle, translation: &str, target_lang: Option<&str>) {
 
     match window {
         Ok(w) => {
+            let _ = w.set_position(tooltip_position);
             let handle = w.clone();
             // Listen for the frontend signaling it's ready (use once to avoid repeated fires)
             let payload_clone = payload.clone();
