@@ -387,14 +387,29 @@ fn register_screen_shortcut(app: &AppHandle, config: &AppConfig) {
     }
 }
 
-fn start_screen_translate_from_tray(app: &AppHandle) {
-    // Let the tray menu fade out so it isn't part of the screen capture.
+/// Run the screen capture and overlay creation on a background thread. Building
+/// a WebView2 window on the main thread (e.g. inside the global-shortcut
+/// callback) deadlocks on Windows: `build()` waits for the event loop that the
+/// caller is blocking. From another thread Tauri dispatches it safely.
+fn start_screen_translate(app: &AppHandle, delay: std::time::Duration) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    // Off the main thread, repeated hotkey presses no longer serialize; skip
+    // them while a capture is in flight instead of capturing twice.
+    static STARTING: AtomicBool = AtomicBool::new(false);
+    if STARTING.swap(true, Ordering::SeqCst) {
+        return;
+    }
     let app = app.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(250));
-        let handle = app.clone();
-        let _ = app.run_on_main_thread(move || screen_translate::start_selection(&handle));
+        std::thread::sleep(delay);
+        screen_translate::start_selection(&app);
+        STARTING.store(false, Ordering::SeqCst);
     });
+}
+
+fn start_screen_translate_from_tray(app: &AppHandle) {
+    // Let the tray menu fade out so it isn't part of the screen capture.
+    start_screen_translate(app, std::time::Duration::from_millis(250));
 }
 
 #[tauri::command]
@@ -614,7 +629,7 @@ fn main() {
 
                         if screen_shortcut.as_ref() == Some(shortcut) {
                             info!("Screen translation hotkey matched");
-                            screen_translate::start_selection(app);
+                            start_screen_translate(app, std::time::Duration::ZERO);
                             return;
                         }
                         if shortcut == &manual_translate_shortcut {
