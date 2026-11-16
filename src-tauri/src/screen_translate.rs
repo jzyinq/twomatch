@@ -111,22 +111,26 @@ fn try_start_selection(app: &AppHandle) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     crate::paddle_ocr::warm_up();
 
-    let window = WebviewWindowBuilder::new(
+    let builder = WebviewWindowBuilder::new(
         app,
         OVERLAY_LABEL,
         tauri::WebviewUrl::App("screen.html".into()),
     )
     .title("twomatch — screen translate")
-    .decorations(false)
-    .transparent(true)
-    .shadow(false)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .resizable(false)
-    .focused(true)
-    .visible(false)
-    .build()
-    .map_err(|e| format!("Failed to create overlay window: {e}"))?;
+    .decorations(false);
+    // macOS needs Tauri's `macos-private-api` feature for transparent windows;
+    // screen translation isn't supported there yet, so just keep it compiling.
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.transparent(true);
+    let window = builder
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .focused(true)
+        .visible(false)
+        .build()
+        .map_err(|e| format!("Failed to create overlay window: {e}"))?;
     #[cfg(windows)]
     make_tool_window(&window);
     let _ = window.set_position(position);
