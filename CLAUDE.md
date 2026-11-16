@@ -209,7 +209,8 @@ auto_dismiss_seconds = 5
 - **Multiple windows share state** — config and history DB are shared via Tauri commands; changes in settings window immediately affect all windows
 - **Tray icon** — uses `app.default_window_icon()`, generated from `icons/` directory
 - **History is local** — SQLite DB stored at `~/.config/twomatch/history.db`, never sent to DeepL or external services
-- **Linux system deps** for building: `libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libsqlite3-dev`
+- **Linux system deps** for building: `libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libsqlite3-dev`, plus for screen capture (`xcap`): `libpipewire-0.3-dev libgbm-dev libwayland-dev libegl-dev libdbus-1-dev libxcb1-dev libxrandr-dev libclang-dev`
+- **Screen translation on Linux** is X11 only. OCR is PP-OCR via `oar-ocr`/ONNX Runtime (`paddle_ocr.rs`); models (~26 MB) download on first use into `~/.config/twomatch/models`
 - **Clipboard errors** (non-text content) show user-friendly message in tooltip instead of failing silently
 - **Linux selection** requires `xclip` installed — reads via `xclip -selection primary -o` subprocess call
 - **`ClipboardSource` enum** in main.rs determines which read path to use (Standard vs Primary)

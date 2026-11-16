@@ -1,0 +1,171 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  /* Near-transparent rather than transparent so the window keeps receiving mouse input. */
+  background: rgba(0, 0, 0, 0.004);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  user-select: none;
+  cursor: crosshair;
+}
+
+#shade {
+  position: fixed;
+  inset: 0;
+  background: rgba(17, 17, 27, 0.35);
+}
+
+body.has-selection #shade {
+  display: none;
+}
+
+#hint {
+  position: fixed;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1e1e2e;
+  color: #cdd6f4;
+  border: 1px solid #45475a;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 13px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+body.has-selection #hint {
+  display: none;
+}
+
+kbd {
+  background: #313244;
+  border-radius: 3px;
+  padding: 0 4px;
+  font-family: inherit;
+}
+
+#selection {
+  display: none;
+  position: fixed;
+  outline: 1px solid #89b4fa;
+  /* Dims everything outside the selection. */
+  box-shadow: 0 0 0 100vmax rgba(17, 17, 27, 0.35);
+}
+
+body.has-selection #selection {
+  display: block;
+}
+
+body.working #selection {
+  outline: 2px dashed #89b4fa;
+  animation: march 1s linear infinite;
+}
+
+@keyframes march {
+  50% {
+    outline-color: #cba6f7;
+  }
+}
+
+#size-label {
+  position: absolute;
+  left: 0;
+  top: -22px;
+  background: #1e1e2e;
+  color: #a6adc8;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+body:not(.selecting) #size-label {
+  display: none;
+}
+
+#blocks {
+  position: absolute;
+  inset: 0;
+}
+
+.block {
+  position: absolute;
+  overflow: hidden;
+  line-height: 1.15;
+  padding: 0 1px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: copy;
+  border-radius: 2px;
+}
+
+.block:hover {
+  outline: 1px solid rgba(137, 180, 250, 0.8);
+}
+
+body.peek #blocks {
+  display: none;
+}
+
+#toolbar {
+  display: none;
+  position: fixed;
+  align-items: center;
+  gap: 10px;
+  background: #1e1e2e;
+  color: #cdd6f4;
+  border: 1px solid #45475a;
+  border-radius: 8px;
+  padding: 6px 8px 6px 12px;
+  font-size: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  cursor: default;
+  white-space: nowrap;
+}
+
+body.working #toolbar,
+body.done #toolbar,
+body.failed #toolbar {
+  display: flex;
+}
+
+body.failed #status {
+  color: #f38ba8;
+}
+
+body.working #toolbar-actions button:not(#close-btn),
+body.failed #toolbar-actions button:not(#close-btn) {
+  display: none;
+}
+
+#toolbar-actions {
+  display: flex;
+  gap: 4px;
+}
+
+#toolbar button {
+  background: #313244;
+  color: #cdd6f4;
+  border: 1px solid #45475a;
+  border-radius: 4px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#toolbar button:hover {
+  background: #45475a;
+}
+
+#close-btn {
+  font-size: 14px !important;
+  padding: 1px 8px !important;
+}
