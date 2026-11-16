@@ -47,7 +47,7 @@ fn default_config_contents() -> &'static str {
 target_lang = "EN"
 hotkey = "Alt+Shift+Y"
 hotkey_manual_translate = "Alt+Shift+T"
-# Select a screen area to translate the text inside it (Windows only for now)
+# Select a screen area to translate the text inside it (Windows and Linux X11)
 hotkey_screen_translate = "Alt+Shift+S"
 # Linux only: hotkey to translate the primary selection (middle-click clipboard)
 # Requires xclip installed. Uncomment to enable.

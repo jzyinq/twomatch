@@ -36,7 +36,7 @@ You'll also need a [DeepL API key](https://www.deepl.com/pro-api) (free tier wor
 
 - [Rust](https://rustup.rs/) (stable toolchain)
 - [Node.js](https://nodejs.org/) (LTS)
-- Linux only: `sudo apt install libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`
+- Linux only: `sudo apt install libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libpipewire-0.3-dev libgbm-dev libwayland-dev libegl-dev libdbus-1-dev libxcb1-dev libxrandr-dev libclang-dev`
 - Linux selection hotkey: `sudo apt install xclip`
 
 </details>
