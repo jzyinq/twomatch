@@ -5,6 +5,8 @@ mod config;
 mod deepl;
 mod history;
 mod manual_translate;
+#[cfg(target_os = "linux")]
+mod paddle_ocr;
 mod screen_translate;
 
 use config::AppConfig;
@@ -556,6 +558,8 @@ mod tests {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    paddle_ocr::init_model_dir();
     let config = match config::load_config() {
         Ok(c) => c,
         Err(_e) => {

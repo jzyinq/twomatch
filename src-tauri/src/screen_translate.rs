@@ -32,12 +32,12 @@ pub struct ScreenSession {
 pub struct ScreenSessionState(pub Mutex<Option<ScreenSession>>);
 
 #[derive(Clone, Debug)]
-struct OcrLine {
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    text: String,
+pub(crate) struct OcrLine {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub text: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -108,23 +108,29 @@ fn try_start_selection(app: &AppHandle) -> Result<(), String> {
             position,
             size,
         });
+    #[cfg(target_os = "linux")]
+    crate::paddle_ocr::warm_up();
 
-    let window = WebviewWindowBuilder::new(
+    let builder = WebviewWindowBuilder::new(
         app,
         OVERLAY_LABEL,
         tauri::WebviewUrl::App("screen.html".into()),
     )
     .title("twomatch — screen translate")
-    .decorations(false)
-    .transparent(true)
-    .shadow(false)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .resizable(false)
-    .focused(true)
-    .visible(false)
-    .build()
-    .map_err(|e| format!("Failed to create overlay window: {e}"))?;
+    .decorations(false);
+    // macOS needs Tauri's `macos-private-api` feature for transparent windows;
+    // screen translation isn't supported there yet, so just keep it compiling.
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.transparent(true);
+    let window = builder
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .focused(true)
+        .visible(false)
+        .build()
+        .map_err(|e| format!("Failed to create overlay window: {e}"))?;
     #[cfg(windows)]
     make_tool_window(&window);
     let _ = window.set_position(position);
@@ -175,8 +181,12 @@ fn make_tool_window(window: &tauri::WebviewWindow) {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn capture_monitor(x: i32, y: i32) -> Result<RgbaImage, String> {
+    #[cfg(target_os = "linux")]
+    if std::env::var("XDG_SESSION_TYPE").is_ok_and(|s| s == "wayland") {
+        return Err("Screen translation on Linux needs an X11 session for now".to_string());
+    }
     let monitor =
         xcap::Monitor::from_point(x, y).map_err(|e| format!("Failed to find monitor: {e}"))?;
     monitor
@@ -184,9 +194,9 @@ fn capture_monitor(x: i32, y: i32) -> Result<RgbaImage, String> {
         .map_err(|e| format!("Screen capture failed: {e}"))
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn capture_monitor(_x: i32, _y: i32) -> Result<RgbaImage, String> {
-    Err("Screen translation is only supported on Windows for now".to_string())
+    Err("Screen translation is only supported on Windows and Linux (X11) for now".to_string())
 }
 
 /// Called by the overlay once its page has loaded; shows it over the monitor.
@@ -335,9 +345,18 @@ fn recognize(image: &RgbaImage) -> Result<(Vec<OcrLine>, String), String> {
     Ok(pick_best_reading(runs))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+fn recognize(image: &RgbaImage) -> Result<(Vec<OcrLine>, String), String> {
+    let (mut lines, recognizers) = crate::paddle_ocr::recognize(image)?;
+    for line in &mut lines {
+        line.text = normalize_script(&line.text);
+    }
+    Ok((lines, recognizers))
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 fn recognize(_image: &RgbaImage) -> Result<(Vec<OcrLine>, String), String> {
-    Err("OCR is only supported on Windows for now".to_string())
+    Err("OCR is only supported on Windows and Linux for now".to_string())
 }
 
 #[cfg(windows)]
@@ -431,7 +450,7 @@ const CYRILLIC_LOOKALIKES: &[(char, char)] = &[
     ('I', 'І'), ('K', 'К'), ('M', 'М'), ('O', 'О'), ('P', 'Р'), ('T', 'Т'), ('X', 'Х'),
 ];
 
-fn is_cyrillic(c: char) -> bool {
+pub(crate) fn is_cyrillic(c: char) -> bool {
     ('\u{0400}'..='\u{04FF}').contains(&c)
 }
 
@@ -442,9 +461,17 @@ fn cyrillic_lookalike(c: char) -> Option<char> {
         .map(|(_, cyr)| *cyr)
 }
 
+pub(crate) fn latin_lookalike(c: char) -> Option<char> {
+    CYRILLIC_LOOKALIKES
+        .iter()
+        .find(|(_, cyr)| *cyr == c)
+        .map(|(latin, _)| *latin)
+}
+
 /// How much a line looks like real text: clean words add their length, words
 /// that mix digits into letters, mix scripts or contain stray symbols (typical
 /// of a recognizer reading a script it doesn't know) subtract it.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn text_score(text: &str) -> i32 {
     let mut score = 0;
     for word in text.split_whitespace() {
@@ -474,6 +501,7 @@ fn text_score(text: &str) -> i32 {
 
 /// In mostly-Cyrillic lines, swap Latin look-alikes (often emitted for
 /// Ukrainian і/ї/є, which the `ru` recognizer doesn't know) for Cyrillic.
+/// Words that can't be all-Cyrillic but can be all-Latin go the other way.
 fn normalize_script(text: &str) -> String {
     let cyrillic = text.chars().filter(|&c| is_cyrillic(c)).count();
     let latin = text
@@ -492,6 +520,9 @@ fn normalize_script(text: &str) -> String {
                         _ => cyrillic_lookalike(c).unwrap_or(c),
                     })
                     .collect()
+            } else if word.chars().all(|c| !is_cyrillic(c) || latin_lookalike(c).is_some()) {
+                // A Latin word with stray Cyrillic look-alikes ("Сode").
+                word.chars().map(|c| latin_lookalike(c).unwrap_or(c)).collect()
             } else {
                 word.to_string()
             }
@@ -500,6 +531,7 @@ fn normalize_script(text: &str) -> String {
         .join(" ")
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn overlap_ratio(a: &OcrLine, b: &OcrLine) -> f32 {
     let w = (a.x + a.w).min(b.x + b.w) - a.x.max(b.x);
     let h = (a.y + a.h).min(b.y + b.h) - a.y.max(b.y);
@@ -513,6 +545,7 @@ fn overlap_ratio(a: &OcrLine, b: &OcrLine) -> f32 {
 /// Combine runs of several recognizers: start from the run with the best total
 /// score, then replace each line with a better-scoring reading of the same area
 /// from another run. Returns the lines and the languages that contributed.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn pick_best_reading(runs: Vec<(String, Vec<OcrLine>)>) -> (Vec<OcrLine>, String) {
     let total = |lines: &[OcrLine]| lines.iter().map(|l| text_score(&l.text)).sum::<i32>();
     let Some(base) = (0..runs.len()).reduce(|best, i| {
@@ -694,7 +727,7 @@ mod tests {
 
     /// `cargo test capture_smoke -- --ignored --nocapture`
     /// Saves a downscaled capture of the primary monitor to the temp dir.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     #[test]
     #[ignore = "captures the real primary screen"]
     fn capture_smoke() {
@@ -710,7 +743,7 @@ mod tests {
 
     /// `cargo test ocr_smoke -- --ignored --nocapture`
     /// OCRs the primary screen, or the PNG at `TWOMATCH_OCR_IMAGE` if set.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     #[test]
     #[ignore = "captures and OCRs the real primary screen"]
     fn ocr_smoke() {
@@ -741,6 +774,14 @@ mod tests {
         assert_eq!(langs, "ru");
         // Latin "i" inside a Cyrillic word becomes Ukrainian "і".
         assert_eq!(lines[0].text, "Звук на різних глушниках");
+    }
+
+    #[test]
+    fn repairs_words_that_mix_scripts() {
+        assert_eq!(
+            super::normalize_script("Файл збережено. Оpеn file in VS Сode?"),
+            "Файл збережено. Open file in VS Code?"
+        );
     }
 
     #[test]
