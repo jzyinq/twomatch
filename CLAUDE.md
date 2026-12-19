@@ -11,8 +11,6 @@ Cross-platform clipboard translation app built with **Tauri v2**. Runs as a syst
 
 Uses DeepL API for translation. Detects source language automatically. All user data stored locally.
 
-Related project: [lang2lang](../lang2lang/) (audio transcription) — same author, separate repo.
-
 ## Architecture
 
 ### Multi-Window Flow
@@ -180,7 +178,17 @@ npx tauri build
 
 # Install npm deps
 npm install
+
+# What CI checks (run in src-tauri/)
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
 ```
+
+## CI & releases
+
+- `.github/workflows/ci.yml`: fmt, clippy and tests on Linux, tests on Windows and macOS. Runs on PRs and pushes to `master`.
+- `.github/workflows/release.yml`: on a `v*` tag, checks that the tag matches the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, runs CI, builds all installers, then publishes the GitHub Release. Nothing is published if any step fails.
 
 ## Configuration
 
