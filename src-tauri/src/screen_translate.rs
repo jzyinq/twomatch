@@ -145,7 +145,12 @@ fn try_start_selection(app: &AppHandle) -> Result<(), String> {
     let overlay = window.clone();
     window.on_window_event(move |event| match event {
         tauri::WindowEvent::Destroyed => {
-            handle.state::<ScreenSessionState>().0.lock().unwrap().take();
+            handle
+                .state::<ScreenSessionState>()
+                .0
+                .lock()
+                .unwrap()
+                .take();
         }
         // Window managers (e.g. PowerToys FancyZones) may snap new windows into
         // a zone; the overlay must keep covering the whole monitor.
@@ -286,7 +291,8 @@ pub async fn translate_screen_region(
     let sources: Vec<String> = groups.iter().map(|g| join_lines(g)).collect();
 
     let translate_started = Instant::now();
-    let translations = deepl::translate_batch(&config.api_key, &sources, &config.target_lang).await?;
+    let translations =
+        deepl::translate_batch(&config.api_key, &sources, &config.target_lang).await?;
     let translate_ms = translate_started.elapsed().as_millis();
 
     let mut lang_counts: HashMap<String, usize> = HashMap::new();
@@ -445,9 +451,27 @@ mod win_ocr {
 }
 
 const CYRILLIC_LOOKALIKES: &[(char, char)] = &[
-    ('a', 'а'), ('c', 'с'), ('e', 'е'), ('i', 'і'), ('ï', 'ї'), ('o', 'о'), ('p', 'р'),
-    ('x', 'х'), ('y', 'у'), ('A', 'А'), ('B', 'В'), ('C', 'С'), ('E', 'Е'), ('H', 'Н'),
-    ('I', 'І'), ('K', 'К'), ('M', 'М'), ('O', 'О'), ('P', 'Р'), ('T', 'Т'), ('X', 'Х'),
+    ('a', 'а'),
+    ('c', 'с'),
+    ('e', 'е'),
+    ('i', 'і'),
+    ('ï', 'ї'),
+    ('o', 'о'),
+    ('p', 'р'),
+    ('x', 'х'),
+    ('y', 'у'),
+    ('A', 'А'),
+    ('B', 'В'),
+    ('C', 'С'),
+    ('E', 'Е'),
+    ('H', 'Н'),
+    ('I', 'І'),
+    ('K', 'К'),
+    ('M', 'М'),
+    ('O', 'О'),
+    ('P', 'Р'),
+    ('T', 'Т'),
+    ('X', 'Х'),
 ];
 
 pub(crate) fn is_cyrillic(c: char) -> bool {
@@ -490,9 +514,8 @@ fn text_score(text: &str) -> i32 {
             .chars()
             .filter(|&c| !c.is_alphanumeric() && !"'’-.,:/&@_".contains(c))
             .count();
-        let clean = !(letters > 0 && digits > 0)
-            && symbols == 0
-            && !(cyrillic > 0 && foreign_latin > 0);
+        let clean =
+            !(letters > 0 && digits > 0) && symbols == 0 && !(cyrillic > 0 && foreign_latin > 0);
         let len = word.chars().count() as i32;
         score += if clean { len } else { -len };
     }
@@ -520,9 +543,14 @@ fn normalize_script(text: &str) -> String {
                         _ => cyrillic_lookalike(c).unwrap_or(c),
                     })
                     .collect()
-            } else if word.chars().all(|c| !is_cyrillic(c) || latin_lookalike(c).is_some()) {
+            } else if word
+                .chars()
+                .all(|c| !is_cyrillic(c) || latin_lookalike(c).is_some())
+            {
                 // A Latin word with stray Cyrillic look-alikes ("Сode").
-                word.chars().map(|c| latin_lookalike(c).unwrap_or(c)).collect()
+                word.chars()
+                    .map(|c| latin_lookalike(c).unwrap_or(c))
+                    .collect()
             } else {
                 word.to_string()
             }
@@ -563,7 +591,12 @@ fn pick_best_reading(runs: Vec<(String, Vec<OcrLine>)>) -> (Vec<OcrLine>, String
     for line in &mut lines {
         let area = line.clone();
         let mut best = text_score(&line.text);
-        for (tag, other) in runs.iter().enumerate().filter(|(i, _)| *i != base).map(|(_, r)| r) {
+        for (tag, other) in runs
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != base)
+            .map(|(_, r)| r)
+        {
             for candidate in other.iter().filter(|c| overlap_ratio(&area, c) > 0.5) {
                 // A recognizer may skip words it can't read; cover every
                 // reading's extent so no original text shows through.
@@ -733,9 +766,14 @@ mod tests {
     fn capture_smoke() {
         let started = std::time::Instant::now();
         let image = super::capture_monitor(0, 0).unwrap();
-        println!("captured {:?} in {:?}", image.dimensions(), started.elapsed());
+        println!(
+            "captured {:?} in {:?}",
+            image.dimensions(),
+            started.elapsed()
+        );
         let (w, h) = image.dimensions();
-        let small = image::imageops::resize(&image, w / 3, h / 3, image::imageops::FilterType::Triangle);
+        let small =
+            image::imageops::resize(&image, w / 3, h / 3, image::imageops::FilterType::Triangle);
         let path = std::env::temp_dir().join("twomatch-capture-smoke.png");
         small.save(&path).unwrap();
         println!("saved {}", path.display());
@@ -757,12 +795,19 @@ mod tests {
         };
         let started = std::time::Instant::now();
         let (lines, lang) = super::recognize(&crop).unwrap();
-        println!("OCR {lang}: {} lines in {:?}", lines.len(), started.elapsed());
+        println!(
+            "OCR {lang}: {} lines in {:?}",
+            lines.len(),
+            started.elapsed()
+        );
         for block in group_lines(lines) {
             let (x, y) = (block[0].x, block[0].y);
             let (bg, fg) = super::sample_colors(&crop, x, y, block[0].w, block[0].h);
             let lh = block.iter().map(|l| l.h).sum::<f32>() / block.len() as f32;
-            println!("[{x:.0},{y:.0} h {lh:.1} bg {bg} fg {fg}] {}", join_lines(&block));
+            println!(
+                "[{x:.0},{y:.0} h {lh:.1} bg {bg} fg {fg}] {}",
+                join_lines(&block)
+            );
         }
     }
 

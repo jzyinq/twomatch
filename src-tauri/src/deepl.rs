@@ -26,7 +26,11 @@ struct Translation {
     detected_source_language: String,
 }
 
-pub async fn translate(api_key: &str, text: &str, target_lang: &str) -> Result<TranslateResult, String> {
+pub async fn translate(
+    api_key: &str,
+    text: &str,
+    target_lang: &str,
+) -> Result<TranslateResult, String> {
     translate_batch(api_key, &[text.to_string()], target_lang)
         .await?
         .into_iter()

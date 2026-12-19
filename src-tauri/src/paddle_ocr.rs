@@ -21,8 +21,16 @@ use std::time::Instant;
 const DETECTION_MODEL: &str = "pp-ocrv6_small_det.onnx";
 /// `(tag, recognition model, dictionary)`
 const RECOGNIZERS: &[(&str, &str, &str)] = &[
-    ("latin", "latin_pp-ocrv5_mobile_rec.onnx", "ppocrv5_latin_dict.txt"),
-    ("eslav", "eslav_pp-ocrv5_mobile_rec.onnx", "ppocrv5_eslav_dict.txt"),
+    (
+        "latin",
+        "latin_pp-ocrv5_mobile_rec.onnx",
+        "ppocrv5_latin_dict.txt",
+    ),
+    (
+        "eslav",
+        "eslav_pp-ocrv5_mobile_rec.onnx",
+        "ppocrv5_eslav_dict.txt",
+    ),
 ];
 
 /// UI text is often 10–12 px tall; the models read it far better enlarged.
@@ -129,8 +137,16 @@ pub fn recognize(image: &RgbaImage) -> Result<(Vec<OcrLine>, String), String> {
         let points = &detection.bbox.points;
         let x0 = points.iter().map(|p| p.x).fold(f32::MAX, f32::min).max(0.0);
         let y0 = points.iter().map(|p| p.y).fold(f32::MAX, f32::min).max(0.0);
-        let x1 = points.iter().map(|p| p.x).fold(f32::MIN, f32::max).min(sw as f32);
-        let y1 = points.iter().map(|p| p.y).fold(f32::MIN, f32::max).min(sh as f32);
+        let x1 = points
+            .iter()
+            .map(|p| p.x)
+            .fold(f32::MIN, f32::max)
+            .min(sw as f32);
+        let y1 = points
+            .iter()
+            .map(|p| p.y)
+            .fold(f32::MIN, f32::max)
+            .min(sh as f32);
         if x1 - x0 < 2.0 || y1 - y0 < 2.0 {
             continue;
         }
@@ -203,7 +219,9 @@ fn pick_reading(candidates: &[(&str, &str, f32)]) -> usize {
         .filter(|&c| is_cyrillic(c) && latin_lookalike(c).is_none())
         .count();
     let has_cyrillic = eslav_text.chars().any(is_cyrillic);
-    if distinct_cyrillic >= 2 || (has_cyrillic && letters(candidates[latin].1) * 2 < letters(eslav_text)) {
+    if distinct_cyrillic >= 2
+        || (has_cyrillic && letters(candidates[latin].1) * 2 < letters(eslav_text))
+    {
         eslav
     } else {
         latin
@@ -221,7 +239,10 @@ mod tests {
             ("eslav", "Wyslij wiadomosé, zeby potwierdzié", 0.96),
         ];
         assert_eq!(pick_reading(&polish), 0);
-        let ukrainian = [("latin", "     ", 0.91), ("eslav", "Звук на різних глушниках", 0.98)];
+        let ukrainian = [
+            ("latin", "     ", 0.91),
+            ("eslav", "Звук на різних глушниках", 0.98),
+        ];
         assert_eq!(pick_reading(&ukrainian), 1);
         // Cyrillic look-alikes alone don't make a Latin line Cyrillic.
         let english = [("latin", "COPY", 0.99), ("eslav", "СОРY", 0.99)];

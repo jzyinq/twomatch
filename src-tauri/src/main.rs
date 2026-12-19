@@ -538,25 +538,6 @@ fn save_config_cmd(
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{log_preview, validate_manual_translate_hotkey};
-
-    #[test]
-    fn rejects_invalid_manual_translate_hotkey() {
-        assert!(validate_manual_translate_hotkey("not a shortcut").is_err());
-    }
-
-    #[test]
-    fn log_preview_truncates_on_char_boundary() {
-        let text = "ж".repeat(100); // 2-byte chars
-        assert_eq!(log_preview(&text).chars().count(), 80);
-        let mixed = format!("a{}", "ż".repeat(100)); // byte 80 falls mid-character
-        assert_eq!(log_preview(&mixed).chars().count(), 80);
-        assert_eq!(log_preview("short"), "short");
-    }
-}
-
 fn main() {
     #[cfg(target_os = "linux")]
     paddle_ocr::init_model_dir();
@@ -788,7 +769,10 @@ fn main() {
             app.run(|_app, event| {
                 // Tray daemon: closing the last window (overlay, settings, history)
                 // must not quit. Explicit exits (tray "Quit") carry a code.
-                if let tauri::RunEvent::ExitRequested { code: None, api, .. } = event {
+                if let tauri::RunEvent::ExitRequested {
+                    code: None, api, ..
+                } = event
+                {
                     api.prevent_exit();
                 }
             })
@@ -822,5 +806,24 @@ fn show_fatal_error(message: &str) {
         unsafe {
             MessageBoxW(ptr::null_mut(), body.as_ptr(), title.as_ptr(), 0x10);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{log_preview, validate_manual_translate_hotkey};
+
+    #[test]
+    fn rejects_invalid_manual_translate_hotkey() {
+        assert!(validate_manual_translate_hotkey("not a shortcut").is_err());
+    }
+
+    #[test]
+    fn log_preview_truncates_on_char_boundary() {
+        let text = "ж".repeat(100); // 2-byte chars
+        assert_eq!(log_preview(&text).chars().count(), 80);
+        let mixed = format!("a{}", "ż".repeat(100)); // byte 80 falls mid-character
+        assert_eq!(log_preview(&mixed).chars().count(), 80);
+        assert_eq!(log_preview("short"), "short");
     }
 }
