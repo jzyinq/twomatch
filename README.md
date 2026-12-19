@@ -2,6 +2,8 @@
 
 A lightweight system tray app that translates your clipboard text with a single hotkey. Select text, press the shortcut, and get an instant translation in a floating tooltip near your cursor.
 
+Part of [inq.pm](https://inq.pm).
+
 *The name "twomatch" is a phonetic play on the Polish word "tłumacz" — meaning "translator".*
 
 ## Features
