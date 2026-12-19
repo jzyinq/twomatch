@@ -102,12 +102,6 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-## Releasing
-
-1. Set the new version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, update the lockfiles (`npm install`, `cargo check`), and commit to `master`.
-2. Tag it and push the tag: `git tag v1.2.3 && git push origin v1.2.3`.
-3. The release workflow runs the tests, builds installers for Linux, macOS and Windows, and publishes a [GitHub Release](../../releases) with generated notes. If anything fails, nothing is published.
-
 ## Built with
 
 | | |
