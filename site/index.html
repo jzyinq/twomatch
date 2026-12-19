@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>twomatch — translate with one hotkey</title>
+  <meta name="description" content="Tray app that translates your clipboard, or any area of the screen, with one hotkey. Uses DeepL with your own API key. Windows, macOS and Linux.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/geist-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <meta property="og:title" content="twomatch">
+  <meta property="og:description" content="Translate your clipboard or any area of the screen with one hotkey.">
+  <meta property="og:url" content="https://twomatch.inq.pm/">
+</head>
+<body>
+  <!-- Shared with inq.pm: twomatch's 32×32 pixel icon. -->
+  <svg class="sprite" aria-hidden="true">
+    <defs>
+      <symbol id="i-twomatch" viewBox="0 0 32 32" shape-rendering="crispEdges">
+        <rect x="1" y="1" width="18" height="18" fill="#0a0b0c"/>
+        <rect x="2" y="2" width="16" height="16" fill="#e9e6df"/>
+        <rect x="2" y="17" width="16" height="1" fill="#9b9890"/>
+        <rect x="17" y="2" width="1" height="16" fill="#9b9890"/>
+        <rect x="4" y="4" width="10" height="3" fill="#3a3d43"/>
+        <rect x="4" y="7" width="2" height="1" fill="#3a3d43"/>
+        <rect x="12" y="7" width="2" height="1" fill="#3a3d43"/>
+        <rect x="8" y="7" width="2" height="8" fill="#3a3d43"/>
+        <rect x="7" y="14" width="4" height="2" fill="#3a3d43"/>
+        <rect x="13" y="13" width="18" height="18" fill="#0a0b0c"/>
+        <rect x="14" y="14" width="16" height="16" fill="#f2a83b"/>
+        <rect x="14" y="14" width="16" height="1" fill="#ffd28a"/>
+        <rect x="14" y="14" width="1" height="16" fill="#ffd28a"/>
+        <rect x="14" y="29" width="16" height="1" fill="#b9862a"/>
+        <rect x="29" y="14" width="1" height="16" fill="#b9862a"/>
+        <rect x="16" y="17" width="3" height="1" fill="#1b1204"/>
+        <rect x="25" y="17" width="3" height="1" fill="#1b1204"/>
+        <rect x="17" y="18" width="3" height="1" fill="#1b1204"/>
+        <rect x="24" y="18" width="3" height="1" fill="#1b1204"/>
+        <rect x="17" y="19" width="4" height="1" fill="#1b1204"/>
+        <rect x="23" y="19" width="4" height="1" fill="#1b1204"/>
+        <rect x="17" y="20" width="2" height="1" fill="#1b1204"/>
+        <rect x="20" y="20" width="4" height="1" fill="#1b1204"/>
+        <rect x="25" y="20" width="2" height="1" fill="#1b1204"/>
+        <rect x="17" y="21" width="2" height="1" fill="#1b1204"/>
+        <rect x="21" y="21" width="2" height="1" fill="#1b1204"/>
+        <rect x="25" y="21" width="2" height="1" fill="#1b1204"/>
+        <rect x="17" y="22" width="2" height="1" fill="#1b1204"/>
+        <rect x="21" y="22" width="2" height="1" fill="#1b1204"/>
+        <rect x="25" y="22" width="2" height="1" fill="#1b1204"/>
+        <rect x="17" y="23" width="2" height="1" fill="#1b1204"/>
+        <rect x="25" y="23" width="2" height="1" fill="#1b1204"/>
+        <rect x="17" y="24" width="2" height="1" fill="#1b1204"/>
+        <rect x="25" y="24" width="2" height="1" fill="#1b1204"/>
+        <rect x="17" y="25" width="2" height="1" fill="#1b1204"/>
+        <rect x="25" y="25" width="2" height="1" fill="#1b1204"/>
+        <rect x="16" y="26" width="4" height="1" fill="#1b1204"/>
+        <rect x="24" y="26" width="4" height="1" fill="#1b1204"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- The page is one maximised window from the inq.pm desktop. -->
+  <div class="window">
+    <header class="titlebar">
+      <svg aria-hidden="true"><use href="#i-twomatch"/></svg>
+      <span class="title">twomatch — translate with one hotkey</span>
+      <a class="cap-btn" href="https://inq.pm" title="Minimise to inq.pm" aria-label="Minimise to inq.pm">_</a>
+      <a class="cap-btn restore" href="https://inq.pm/#twomatch" title="Restore on the inq.pm desktop" aria-label="Restore on the inq.pm desktop">❐</a>
+      <a class="cap-btn close" href="https://inq.pm" title="Close" aria-label="Close, back to inq.pm">×</a>
+    </header>
+
+    <nav class="menubar" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/jzyinq/twomatch">GitHub</a>
+    </nav>
+
+    <main class="pane">
+      <section class="hero">
+        <div class="pitch">
+          <div class="app-head">
+            <svg class="app-icon" aria-hidden="true"><use href="#i-twomatch"/></svg>
+            <a class="wordmark" href="/">twomatch</a>
+          </div>
+          <h1>Copy. Press a hotkey.<br>Read it in your language.</h1>
+          <p class="lead">twomatch sits in the system tray and translates your clipboard, or any area of the screen, right where you are. No browser tab, no switching windows.</p>
+          <div class="actions">
+            <a class="btn default" href="https://github.com/jzyinq/twomatch/releases/latest">Download</a>
+            <a class="btn" href="https://github.com/jzyinq/twomatch">Source code</a>
+          </div>
+          <p class="small">Windows, macOS and Linux · Free and open source (MIT) · Needs a DeepL API key</p>
+          <p class="small">The name is a play on <i lang="pl">tłumacz</i>, Polish for “translator”.</p>
+        </div>
+        <div class="demo" aria-hidden="true">
+          <p class="doc">Achtung: <mark>Bitte schließen Sie die Tür.</mark> Danke!</p>
+          <p class="keys"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Y</kbd></p>
+          <div class="tip">
+            <div class="tip-head"><span>DE → EN</span><span>×</span></div>
+            <p>Please close the door.</p>
+            <div class="tip-foot"><span>Copy</span><span>History</span></div>
+          </div>
+        </div>
+      </section>
+
+      <fieldset id="features">
+        <legend><h2>What it does</h2></legend>
+        <div class="grid">
+          <article>
+            <h3>Clipboard, one hotkey</h3>
+            <p>Copy text, press <code>Alt+Shift+Y</code>, and the translation appears in a small tooltip next to your cursor. It closes by itself.</p>
+          </article>
+          <article>
+            <h3>Text in images and apps</h3>
+            <p>Press <code>Alt+Shift+S</code> and drag over any part of the screen. The translation is drawn on top of the original text. Windows and Linux X11.</p>
+          </article>
+          <article>
+            <h3>Type it yourself</h3>
+            <p><code>Alt+Shift+T</code> opens a window with your text on the left and the live translation on the right.</p>
+          </article>
+          <article>
+            <h3>Mouse selection on Linux</h3>
+            <p>An optional hotkey translates the text you have selected, with no need to copy it first. Uses <code>xclip</code>.</p>
+          </article>
+          <article>
+            <h3>Local history</h3>
+            <p>The last 100 translations are kept in a database on your machine, ready to copy again.</p>
+          </article>
+          <article>
+            <h3>Your own DeepL key</h3>
+            <p>Text goes straight to the DeepL API with your key; the free tier works. Screenshots stay on your machine: only the recognised text is sent.</p>
+          </article>
+        </div>
+      </fieldset>
+
+      <fieldset id="install">
+        <legend><h2>Install</h2></legend>
+        <div class="grid">
+          <article>
+            <h3>Windows</h3>
+            <p>.msi or .exe installer from the <a href="https://github.com/jzyinq/twomatch/releases/latest">latest release</a>.</p>
+          </article>
+          <article>
+            <h3>macOS</h3>
+            <p>.dmg from the <a href="https://github.com/jzyinq/twomatch/releases/latest">latest release</a>. Screen area translation isn't available on macOS.</p>
+          </article>
+          <article>
+            <h3>Linux</h3>
+            <p>.deb, .rpm and AppImage from the <a href="https://github.com/jzyinq/twomatch/releases/latest">latest release</a>.</p>
+          </article>
+        </div>
+        <p class="after">On first start, twomatch opens Settings: paste your <a href="https://www.deepl.com/pro-api">DeepL API key</a> and pick a target language.</p>
+      </fieldset>
+    </main>
+
+    <footer class="statusbar">
+      <span>twomatch is part of <a href="https://inq.pm">inq.pm</a></span>
+      <span>Windows · macOS · Linux</span>
+      <span>MIT · Tauri 2 · Rust</span>
+    </footer>
+  </div>
+</body>
+</html>
