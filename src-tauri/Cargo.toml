@@ -38,7 +38,7 @@ windows = { version = "0.61", features = [
 # Screen region translation on Linux: X11 capture + PP-OCR via ONNX Runtime
 [target.'cfg(target_os = "linux")'.dependencies]
 xcap = "0.9"
-oar-ocr = { version = "0.10", features = ["auto-download"] }
+oar-ocr = { version = "0.11", features = ["auto-download"] }
 
 [features]
 default = ["custom-protocol"]
